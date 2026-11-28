@@ -38,20 +38,16 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
     const title = raw?.title || (uploadedSlideFile ? uploadedSlideFile.name.replace(/\.[^/.]+$/, "") : "Custom AI Lesson");
     const topic = raw?.topic || "Whiteboard Lesson";
 
-    // Ensure full accessible image URL
-    let imageUrl = raw?.imageUrl;
+    // 1. Always prefer local Blob URL for active session uploads to avoid 404s on ephemeral cloud hosts (e.g. Render restarts)
+    let imageUrl = uploadedSlideFile ? URL.createObjectURL(uploadedSlideFile) : raw?.imageUrl;
     if (imageUrl && !imageUrl.startsWith('http') && !imageUrl.startsWith('blob:')) {
       imageUrl = `${API_BASE_URL}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`;
-    } else if (!imageUrl && uploadedSlideFile) {
-      imageUrl = URL.createObjectURL(uploadedSlideFile);
     }
 
-    // Ensure full accessible audio URL
-    let audioUrl = raw?.audioUrl;
+    // 2. Always prefer local Blob URL for active session audio
+    let audioUrl = uploadedAudioFile ? URL.createObjectURL(uploadedAudioFile) : raw?.audioUrl;
     if (audioUrl && !audioUrl.startsWith('http') && !audioUrl.startsWith('blob:')) {
       audioUrl = `${API_BASE_URL}${audioUrl.startsWith('/') ? '' : '/'}${audioUrl}`;
-    } else if (!audioUrl && uploadedAudioFile) {
-      audioUrl = URL.createObjectURL(uploadedAudioFile);
     }
 
     // Extract raw action array (handling actions, timeline, annotations)

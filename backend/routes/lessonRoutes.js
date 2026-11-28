@@ -187,6 +187,14 @@ router.post('/generate', uploadLessonFiles, async (req, res, next) => {
       .update(audioBuffer)
       .digest('hex');
 
+    const port = process.env.PORT || 5000;
+    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    const host = req.get('host') || `localhost:${port}`;
+    const baseUrl = `${protocol}://${host}`;
+
+    const imageUrl = `${baseUrl}/uploads/${imageFile.filename}`;
+    const audioUrl = `${baseUrl}/uploads/${audioFile.filename}`;
+
     // Step 2: Layer 1 Cache Lookup (MongoDB or in-memory)
     let cachedLesson = null;
     if (isDbConnected()) {
@@ -195,17 +203,20 @@ router.post('/generate', uploadLessonFiles, async (req, res, next) => {
       cachedLesson = inMemoryCache.get(contentHash);
     }
 
-    // If Found in Layer 1 Cache: Return immediately (<20ms, 0 AI calls)
+    // If Found in Layer 1 Cache: Refresh file URLs to newly uploaded files and return immediately (<20ms, 0 AI calls)
     if (cachedLesson) {
-      // Clean up newly uploaded duplicate files to save disk space
-      try {
-        await Promise.all([
-          fs.promises.unlink(imageFile.path).catch(() => { }),
-          fs.promises.unlink(audioFile.path).catch(() => { })
-        ]);
-      } catch (e) {
-        // ignore cleanup error
+      console.log(`[POST /api/generate] Layer 1 Cache hit for hash ${contentHash}. Refreshing file URLs on disk...`);
+
+      // Update cached paths with newly uploaded files so links always point to live files on disk
+      cachedLesson.imageUrl = imageUrl;
+      cachedLesson.audioUrl = audioUrl;
+
+      if (isDbConnected() && typeof cachedLesson.save === 'function') {
+        await cachedLesson.save().catch(err => {
+          console.warn('[POST /api/generate] Failed to update cached file paths in DB:', err.message);
+        });
       }
+      inMemoryCache.set(contentHash, cachedLesson);
 
       const lessonObj = cachedLesson.toObject ? cachedLesson.toObject() : cachedLesson;
 
@@ -216,25 +227,21 @@ router.post('/generate', uploadLessonFiles, async (req, res, next) => {
         contentHash: lessonObj.contentHash,
         title: lessonObj.title,
         topic: lessonObj.topic,
-        imageUrl: lessonObj.imageUrl,
-        audioUrl: lessonObj.audioUrl,
+        imageUrl,
+        audioUrl,
         totalDuration: lessonObj.totalDuration || 55,
         actions: lessonObj.actions,
         annotations: lessonObj.actions,
-        lesson: lessonObj
+        lesson: {
+          ...lessonObj,
+          imageUrl,
+          audioUrl
+        }
       });
     }
 
     // Step 3: Layer 1 Cache Miss -> Invoke Layer 2 AI Cascade
     console.log(`[POST /api/generate] Cache miss for hash ${contentHash}. Triggering Layer 2 AI Cascade...`);
-
-    const port = process.env.PORT || 5000;
-    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-    const host = req.get('host') || `localhost:${port}`;
-    const baseUrl = `${protocol}://${host}`;
-
-    const imageUrl = `${baseUrl}/uploads/${imageFile.filename}`;
-    const audioUrl = `${baseUrl}/uploads/${audioFile.filename}`;
 
     const generatedFlow = await generateTeacherFlow({
       imagePath: imageFile.path,
