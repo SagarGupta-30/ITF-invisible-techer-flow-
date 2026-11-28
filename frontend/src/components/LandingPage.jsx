@@ -13,7 +13,8 @@ import {
   Compass, 
   SlidersHorizontal,
   X,
-  Volume2
+  Volume2,
+  AlertCircle
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 
@@ -25,10 +26,96 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationStep, setGenerationStep] = useState(0);
+  const [errorMessage, setErrorMessage] = useState(null);
 
   const audioRef = useRef(null);
   const slideInputRef = useRef(null);
   const audioInputRef = useRef(null);
+
+  // Helper to normalize any backend payload into a strictly typed, crash-proof lesson object
+  const normalizeLesson = (raw, uploadedSlideFile, uploadedAudioFile) => {
+    const title = raw?.title || (uploadedSlideFile ? uploadedSlideFile.name.replace(/\.[^/.]+$/, "") : "Custom AI Lesson");
+    const topic = raw?.topic || "Whiteboard Lesson";
+
+    // Ensure full accessible image URL
+    let imageUrl = raw?.imageUrl;
+    if (imageUrl && !imageUrl.startsWith('http') && !imageUrl.startsWith('blob:')) {
+      imageUrl = `${API_BASE_URL}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`;
+    } else if (!imageUrl && uploadedSlideFile) {
+      imageUrl = URL.createObjectURL(uploadedSlideFile);
+    }
+
+    // Ensure full accessible audio URL
+    let audioUrl = raw?.audioUrl;
+    if (audioUrl && !audioUrl.startsWith('http') && !audioUrl.startsWith('blob:')) {
+      audioUrl = `${API_BASE_URL}${audioUrl.startsWith('/') ? '' : '/'}${audioUrl}`;
+    } else if (!audioUrl && uploadedAudioFile) {
+      audioUrl = URL.createObjectURL(uploadedAudioFile);
+    }
+
+    // Extract raw action array (handling actions, timeline, annotations)
+    const rawActions = Array.isArray(raw?.actions) 
+      ? raw.actions 
+      : (Array.isArray(raw?.timeline) 
+        ? raw.timeline 
+        : (Array.isArray(raw?.annotations) ? raw.annotations : []));
+
+    // Filter nulls & normalize every single action with safe numeric fallbacks
+    const actions = rawActions.filter(Boolean).map((a, idx) => {
+      const startVal = Number(a.start ?? a.startTime);
+      const start = !isNaN(startVal) ? Math.max(0, startVal) : (idx * 3);
+      const endVal = Number(a.end ?? a.endTime);
+      const end = !isNaN(endVal) && endVal > start ? endVal : (start + 2.5);
+
+      const type = a.type || 'write';
+      const x = typeof a.x === 'number' && !isNaN(a.x) ? a.x : 550;
+      const y = typeof a.y === 'number' && !isNaN(a.y) ? a.y : (250 + (idx % 6) * 60);
+      const color = a.color || (type === 'highlight' ? 'rgba(253, 224, 71, 0.45)' : type === 'box' ? '#059669' : '#1E3A8A');
+
+      return {
+        ...a,
+        id: a.id || `act-${idx}-${Date.now()}`,
+        phase: Number(a.phase) || (start < 14 ? 1 : start < 22 ? 2 : 3),
+        type,
+        title: a.title || a.text || `Step ${idx + 1}`,
+        text: a.text || a.title || '',
+        start,
+        startTime: start,
+        end,
+        endTime: end,
+        x,
+        y,
+        width: Number(a.width) || (type === 'box' ? 250 : type === 'highlight' ? 300 : 400),
+        height: Number(a.height) || (type === 'box' ? 65 : type === 'highlight' ? 40 : 40),
+        color
+      };
+    });
+
+    const rawDuration = Number(raw?.duration || raw?.totalDuration);
+    const maxEnd = actions.length > 0 ? Math.max(...actions.map(a => a.end || a.endTime || 0)) : 0;
+    const duration = (!isNaN(rawDuration) && rawDuration > 0) ? rawDuration : Math.max(30, Math.ceil(maxEnd + 2));
+
+    return {
+      _id: raw?._id || raw?.contentHash || `lesson-${Date.now()}`,
+      contentHash: raw?.contentHash,
+      title,
+      topic,
+      imageUrl,
+      audioUrl,
+      actions,
+      annotations: actions,
+      duration,
+      totalDuration: duration,
+      isDefaultDemo: false,
+      question: raw?.question || {
+        title,
+        text: 'Custom Question Slide',
+        equation: '',
+        subtext: '',
+        options: []
+      }
+    };
+  };
 
   // Handle Question Slide Drop / Selection
   const handleSlideSelect = (file) => {
@@ -37,6 +124,7 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
       alert('Please upload an image file (.png, .jpg, .webp)');
       return;
     }
+    setErrorMessage(null);
     setSlideFile(file);
     const reader = new FileReader();
     reader.onload = (e) => setSlidePreview(e.target.result);
@@ -46,6 +134,7 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
   // Handle Teacher Audio Drop / Selection
   const handleAudioSelect = (file) => {
     if (!file) return;
+    setErrorMessage(null);
     setAudioFile(file);
     const url = URL.createObjectURL(file);
     setAudioPreviewUrl(url);
@@ -65,64 +154,80 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
 
   // Handle AI Flow Generation
   const handleGenerate = async () => {
+    setErrorMessage(null);
+
+    if (!slideFile && !audioFile) {
+      setErrorMessage('Please upload both a Question Image and a Teacher Audio explanation, or launch the instant demo.');
+      return;
+    }
+    if (!slideFile) {
+      setErrorMessage('Please upload a Question Image before generating.');
+      return;
+    }
+    if (!audioFile) {
+      setErrorMessage('Please upload a Teacher Audio explanation before generating.');
+      return;
+    }
+
     setIsGenerating(true);
     setGenerationStep(1); // "Reading slide layout..."
 
     // Step 1
-    await new Promise((r) => setTimeout(r, 900));
+    await new Promise((r) => setTimeout(r, 600));
     setGenerationStep(2); // "Syncing voice timestamps..."
 
     // Step 2
-    await new Promise((r) => setTimeout(r, 1100));
+    await new Promise((r) => setTimeout(r, 700));
     setGenerationStep(3); // "Choreographing pen strokes..."
 
-    // Step 3: Attempt backend call with automatic fallback
+    // Step 3: Attempt backend call with strict normalization
     try {
-      if (slideFile && audioFile) {
-        const formData = new FormData();
-        formData.append('image', slideFile);
-        formData.append('slide', slideFile);
-        formData.append('audio', audioFile);
+      const formData = new FormData();
+      formData.append('image', slideFile);
+      formData.append('slide', slideFile);
+      formData.append('audio', audioFile);
 
-        const response = await fetch(`${API_BASE_URL}/api/generate`, {
-          method: 'POST',
-          body: formData,
-        }).catch((err) => {
-          console.warn('Backend connection failed:', err);
-          return null;
-        });
+      const response = await fetch(`${API_BASE_URL}/api/generate`, {
+        method: 'POST',
+        body: formData,
+      }).catch((err) => {
+        console.warn('Backend connection failed:', err);
+        return null;
+      });
 
-        if (response && response.ok) {
-          const data = await response.json();
-          setIsGenerating(false);
-          onGenerateWithFiles({
-            slideFile,
-            slidePreview: data.imageUrl || slidePreview,
-            audioFile,
-            audioUrl: data.audioUrl || audioPreviewUrl,
-            customLesson: {
-              ...data,
-              annotations: data.annotations || data.actions || []
-            }
-          });
-          return;
-        }
+      if (!response) {
+        throw new Error('Backend server is not reachable. Ensure the backend server is running on port 5000.');
       }
-    } catch (e) {
-      console.log('Backend not reachable, falling back to smart client generator');
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => null);
+        throw new Error(errorData?.error || errorData?.message || `Server returned error status ${response.status}`);
+      }
+
+      const data = await response.json().catch(() => null);
+      if (!data) {
+        throw new Error('Server returned an empty or invalid response.');
+      }
+
+      const rawLesson = data.lesson || data.project || data;
+      const normalizedLesson = normalizeLesson(rawLesson, slideFile, audioFile);
+
+      setIsGenerating(false);
+      onGenerateWithFiles({
+        slideFile,
+        slidePreview: normalizedLesson.imageUrl,
+        audioFile,
+        audioUrl: normalizedLesson.audioUrl,
+        customLesson: normalizedLesson,
+        isDemo: false
+      });
+      return;
+
+    } catch (err) {
+      console.error('Generation error:', err);
+      setIsGenerating(false);
+      setErrorMessage(err.message || 'Failed to generate teacher flow. Please check your files and try again.');
     }
-
-    await new Promise((r) => setTimeout(r, 800));
-    setIsGenerating(false);
-
-    // Call callback to open studio
-    onGenerateWithFiles({
-      slideFile,
-      slidePreview,
-      audioFile,
-      audioUrl: audioPreviewUrl,
-      isDemo: !slideFile
-    });
   };
 
   return (
@@ -381,6 +486,24 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
                   style={{ width: `${(generationStep / 3) * 100}%` }}
                 />
               </div>
+            </div>
+          )}
+
+          {/* Error Banner */}
+          {errorMessage && (
+            <div className="mt-6 p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-start gap-3 text-rose-300 text-sm animate-in fade-in">
+              <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="font-semibold text-rose-200">Unable to generate lesson</p>
+                <p className="text-xs text-rose-300/80 mt-0.5">{errorMessage}</p>
+              </div>
+              <button 
+                onClick={() => setErrorMessage(null)} 
+                className="text-rose-400 hover:text-rose-200 p-1 rounded-md hover:bg-rose-500/10 transition-colors"
+                title="Dismiss"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           )}
 

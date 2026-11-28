@@ -27,13 +27,34 @@ export default function OutputStudio({
   isDemo = false,
   onBackToInputs
 }) {
-  const [lesson, setLesson] = useState(initialLesson);
+  const [lesson, setLesson] = useState(() => ({
+    ...initialLesson,
+    annotations: initialLesson?.annotations || initialLesson?.actions || [],
+    actions: initialLesson?.actions || initialLesson?.annotations || [],
+    totalDuration: Number(initialLesson?.totalDuration || initialLesson?.duration) || 55
+  }));
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1.0);
   const [volume, setVolume] = useState(1.0);
   const [isEditMode, setIsEditMode] = useState(false);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState(null);
+
+  // Sync lesson when initialLesson prop changes
+  useEffect(() => {
+    if (initialLesson) {
+      setLesson({
+        ...initialLesson,
+        annotations: initialLesson.annotations || initialLesson.actions || [],
+        actions: initialLesson.actions || initialLesson.annotations || [],
+        totalDuration: Number(initialLesson.totalDuration || initialLesson.duration) || 55
+      });
+    }
+  }, [initialLesson]);
+
+  // Safe computed values
+  const lessonTotalDuration = Number(lesson?.totalDuration || lesson?.duration) || 55;
+  const lessonAnnotations = lesson?.annotations || lesson?.actions || [];
 
   // Video Export state
   const [isExporting, setIsExporting] = useState(false);
@@ -83,9 +104,9 @@ export default function OutputStudio({
         if (!audioEngineRef.current?.hasAudio) {
           setCurrentTime((prevTime) => {
             const nextTime = prevTime + delta * playbackRate;
-            if (nextTime >= lesson.totalDuration) {
+            if (nextTime >= lessonTotalDuration) {
               setIsPlaying(false);
-              return lesson.totalDuration;
+              return lessonTotalDuration;
             }
             return nextTime;
           });
@@ -103,7 +124,7 @@ export default function OutputStudio({
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [isPlaying, playbackRate, lesson.totalDuration]);
+  }, [isPlaying, playbackRate, lessonTotalDuration]);
 
   // Handle Play/Pause Toggle
   const togglePlay = () => {
@@ -111,7 +132,7 @@ export default function OutputStudio({
       audioEngineRef.current?.pause();
       setIsPlaying(false);
     } else {
-      if (currentTime >= lesson.totalDuration) {
+      if (currentTime >= lessonTotalDuration) {
         setCurrentTime(0);
         audioEngineRef.current?.seek(0);
       }
@@ -141,7 +162,7 @@ export default function OutputStudio({
 
   // Seek time
   const seekTime = (time) => {
-    const boundedTime = Math.max(0, Math.min(lesson.totalDuration, time));
+    const boundedTime = Math.max(0, Math.min(lessonTotalDuration, time));
     setCurrentTime(boundedTime);
     audioEngineRef.current?.seek(boundedTime);
   };
@@ -169,14 +190,14 @@ export default function OutputStudio({
 
   // Save updates to backend API (debounced / on demand)
   const persistLessonToBackend = useCallback((updatedLesson) => {
-    const lessonId = updatedLesson._id || updatedLesson.contentHash;
+    const lessonId = updatedLesson?._id || updatedLesson?.contentHash;
     if (!lessonId) return;
     fetch(`${API_BASE_URL}/api/lessons/${lessonId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: updatedLesson.title,
-        actions: updatedLesson.annotations
+        actions: updatedLesson.annotations || updatedLesson.actions || []
       })
     }).catch((err) => console.warn('Could not persist lesson edits to backend:', err));
   }, []);
@@ -184,11 +205,14 @@ export default function OutputStudio({
   // Annotation Updates (Coordinates via Drag or Properties via Drawer)
   const handleUpdateAnnotationCoordinates = (id, coords) => {
     setLesson((prev) => {
+      const currentAnnotations = prev?.annotations || prev?.actions || [];
+      const updated = currentAnnotations.map((ann) =>
+        ann.id === id ? { ...ann, ...coords } : ann
+      );
       const nextLesson = {
         ...prev,
-        annotations: prev.annotations.map((ann) =>
-          ann.id === id ? { ...ann, ...coords } : ann
-        )
+        annotations: updated,
+        actions: updated
       };
       persistLessonToBackend(nextLesson);
       return nextLesson;
@@ -197,11 +221,14 @@ export default function OutputStudio({
 
   const handleUpdateAnnotation = (id, updates) => {
     setLesson((prev) => {
+      const currentAnnotations = prev?.annotations || prev?.actions || [];
+      const updated = currentAnnotations.map((ann) =>
+        ann.id === id ? { ...ann, ...updates } : ann
+      );
       const nextLesson = {
         ...prev,
-        annotations: prev.annotations.map((ann) =>
-          ann.id === id ? { ...ann, ...updates } : ann
-        )
+        annotations: updated,
+        actions: updated
       };
       persistLessonToBackend(nextLesson);
       return nextLesson;
@@ -210,9 +237,12 @@ export default function OutputStudio({
 
   const handleDeleteAnnotation = (id) => {
     setLesson((prev) => {
+      const currentAnnotations = prev?.annotations || prev?.actions || [];
+      const updated = currentAnnotations.filter((ann) => ann.id !== id);
       const nextLesson = {
         ...prev,
-        annotations: prev.annotations.filter((ann) => ann.id !== id)
+        annotations: updated,
+        actions: updated
       };
       persistLessonToBackend(nextLesson);
       return nextLesson;
@@ -225,7 +255,9 @@ export default function OutputStudio({
     let newAnn = {
       id: newId,
       type,
+      start: Math.round(currentTime * 10) / 10,
       startTime: Math.round(currentTime * 10) / 10,
+      end: Math.round((currentTime + 4) * 10) / 10,
       endTime: Math.round((currentTime + 4) * 10) / 10,
     };
 
@@ -305,10 +337,14 @@ export default function OutputStudio({
       };
     }
 
-    setLesson((prev) => ({
-      ...prev,
-      annotations: [...prev.annotations, newAnn]
-    }));
+    setLesson((prev) => {
+      const currentAnnotations = prev?.annotations || prev?.actions || [];
+      return {
+        ...prev,
+        annotations: [...currentAnnotations, newAnn],
+        actions: [...currentAnnotations, newAnn]
+      };
+    });
     setSelectedAnnotationId(newId);
   };
 
@@ -323,7 +359,7 @@ export default function OutputStudio({
     setExportProgress({
       percent: 0,
       formattedCurrent: '00:00',
-      formattedTotal: `${Math.floor(lesson.totalDuration / 60).toString().padStart(2, '0')}:${Math.floor(lesson.totalDuration % 60).toString().padStart(2, '0')}`,
+      formattedTotal: `${Math.floor(lessonTotalDuration / 60).toString().padStart(2, '0')}:${Math.floor(lessonTotalDuration % 60).toString().padStart(2, '0')}`,
       statusText: 'Initializing synced audio & video recorder...'
     });
 
@@ -335,14 +371,14 @@ export default function OutputStudio({
         canvas,
         audioStream,
         audioElement,
-        totalDuration: lesson.totalDuration,
+        totalDuration: lessonTotalDuration,
         renderFrameAtTime: (time) => {
           setCurrentTime(time);
         },
         onProgress: (progressData) => {
           setExportProgress(progressData);
         },
-        fileName: `${lesson.title.replace(/[^a-zA-Z0-9]/g, '_')}_ITF_Synced_Lesson.webm`
+        fileName: `${(lesson?.title || 'SmartBoard_Lesson').replace(/[^a-zA-Z0-9]/g, '_')}_ITF_Synced_Lesson.webm`
       });
     } catch (err) {
       alert(`Export error: ${err.message}`);
@@ -375,7 +411,7 @@ export default function OutputStudio({
               LIVE LESSON
             </span>
             <h1 className="text-sm sm:text-base font-bold text-white tracking-tight">
-              {lesson.title}
+              {lesson?.title || 'SmartBoard Lesson'}
             </h1>
             <span className="hidden md:inline-flex text-xs text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">
               Physics Wallah Pedagogy
@@ -431,11 +467,11 @@ export default function OutputStudio({
         {/* FLOATING BOTTOM PLAYBACK BAR */}
         <PlaybackBar
           currentTime={currentTime}
-          totalDuration={lesson.totalDuration}
+          totalDuration={lessonTotalDuration}
           isPlaying={isPlaying}
           playbackRate={playbackRate}
           volume={volume}
-          annotations={lesson.annotations}
+          annotations={lessonAnnotations}
           onTogglePlay={togglePlay}
           onSeek={seekTime}
           onCyclePlaybackRate={cyclePlaybackRate}
@@ -448,7 +484,7 @@ export default function OutputStudio({
       <EditDrawer
         isOpen={isEditMode}
         onClose={() => setIsEditMode(false)}
-        annotations={lesson.annotations}
+        annotations={lessonAnnotations}
         currentTime={currentTime}
         selectedAnnotationId={selectedAnnotationId}
         onSelectAnnotation={setSelectedAnnotationId}

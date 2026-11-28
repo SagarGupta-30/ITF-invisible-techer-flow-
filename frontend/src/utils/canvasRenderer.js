@@ -10,8 +10,8 @@ export const CANVAS_HEIGHT = 1080;
 /**
  * Draws the default Kinematics Slide background
  */
-export function drawDefaultSlide(ctx, lesson) {
-  const { question } = lesson;
+export function drawDefaultSlide(ctx, lesson = {}) {
+  const question = lesson?.question || {};
 
   // Background base
   ctx.save();
@@ -65,25 +65,29 @@ export function drawDefaultSlide(ctx, lesson) {
   // Question Description
   ctx.font = '500 24px Inter, sans-serif';
   ctx.fillStyle = '#1E293B';
-  ctx.fillText(question.text, 140, 270);
+  ctx.fillText(question.text || '', 140, 270);
 
   // Equation Box Card (Whiteboard focus)
-  ctx.fillStyle = '#F8FAFC';
-  roundRect(ctx, 140, 315, 560, 110, 16);
-  ctx.fill();
-  ctx.strokeStyle = '#E2E8F0';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  if (question.equation) {
+    ctx.fillStyle = '#F8FAFC';
+    roundRect(ctx, 140, 315, 560, 110, 16);
+    ctx.fill();
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
-  // Equation Math Text
-  ctx.font = '700 44px "Kalam", cursive, sans-serif';
-  ctx.fillStyle = '#0F172A';
-  ctx.fillText(question.equation, 175, 375);
+    // Equation Math Text
+    ctx.font = '700 44px "Kalam", cursive, sans-serif';
+    ctx.fillStyle = '#0F172A';
+    ctx.fillText(question.equation, 175, 375);
+  }
 
   // Subtext / Target question
-  ctx.font = '500 24px Inter, sans-serif';
-  ctx.fillStyle = '#334155';
-  ctx.fillText(question.subtext, 140, 480);
+  if (question.subtext) {
+    ctx.font = '500 24px Inter, sans-serif';
+    ctx.fillStyle = '#334155';
+    ctx.fillText(question.subtext, 140, 480);
+  }
 
   // Multiple Choice Options Grid
   const options = question.options || [];
@@ -104,7 +108,7 @@ export function drawDefaultSlide(ctx, lesson) {
     // Option text
     ctx.font = '600 28px Inter, sans-serif';
     ctx.fillStyle = '#1E293B';
-    ctx.fillText(opt.text, optX + 35, optY + 45);
+    ctx.fillText(opt.text || '', optX + 35, optY + 45);
   });
 
   // =================== RIGHT HALF: SOLUTION ZONE ===================
@@ -148,11 +152,14 @@ function roundRect(ctx, x, y, width, height, radius) {
  * Calculates current progress [0, 1] of an annotation based on currentTime
  */
 export function getAnnotationProgress(ann, currentTime) {
-  if (currentTime < ann.startTime) return 0;
-  if (currentTime >= ann.endTime) return 1;
-  const duration = ann.endTime - ann.startTime;
+  if (!ann) return 0;
+  const start = typeof ann.startTime === 'number' ? ann.startTime : (Number(ann.start) || 0);
+  const end = typeof ann.endTime === 'number' ? ann.endTime : (Number(ann.end) || (start + 2));
+  if (currentTime < start) return 0;
+  if (currentTime >= end) return 1;
+  const duration = end - start;
   if (duration <= 0) return 1;
-  const t = (currentTime - ann.startTime) / duration;
+  const t = (currentTime - start) / duration;
   // Natural pen stroke easing (smooth start and finish)
   return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
 }
@@ -441,7 +448,8 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
       ctx.fillStyle = ann.color || '#1E3A8A';
       ctx.textBaseline = 'middle';
 
-      const totalWidth = ctx.measureText(ann.text).width;
+      const textToDraw = String(ann.text ?? ann.title ?? '');
+      const totalWidth = ctx.measureText(textToDraw).width;
       const revealWidth = totalWidth * progress + 20;
 
       ctx.save();
@@ -449,7 +457,7 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
       ctx.rect(ann.x - 5, ann.y - (ann.fontSize || 32), revealWidth, (ann.fontSize || 32) * 2 + 10);
       ctx.clip();
 
-      ctx.fillText(ann.text, ann.x, ann.y);
+      ctx.fillText(textToDraw, ann.x, ann.y);
       ctx.restore();
 
       penTip = {
@@ -495,12 +503,12 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      const startX = ann.fromX;
-      const startY = ann.fromY;
-      const endX = ann.toX;
-      const endY = ann.toY;
-      const ctrlX = ann.controlX || (startX + endX) / 2;
-      const ctrlY = ann.controlY || (startY + endY) / 2;
+      const startX = typeof ann.fromX === 'number' ? ann.fromX : (Number(ann.x) || 1040);
+      const startY = typeof ann.fromY === 'number' ? ann.fromY : (Number(ann.y) || 300);
+      const endX = typeof ann.toX === 'number' ? ann.toX : (startX + (Number(ann.width) || 120));
+      const endY = typeof ann.toY === 'number' ? ann.toY : startY;
+      const ctrlX = typeof ann.controlX === 'number' ? ann.controlX : (startX + endX) / 2;
+      const ctrlY = typeof ann.controlY === 'number' ? ann.controlY : (startY + endY) / 2;
 
       const shaftProgress = Math.min(1, progress / 0.85);
       const t = shaftProgress;
@@ -633,11 +641,22 @@ export function drawLaserPointer(ctx, x, y, isDrawing = true) {
 /**
  * Calculates current laser position given annotations and currentTime
  */
-export function calculateLaserPosition(annotations, currentTime) {
+export function calculateLaserPosition(annotations = [], currentTime) {
+  if (!Array.isArray(annotations) || annotations.length === 0) {
+    return {
+      pos: { x: 960, y: 540 },
+      isDrawing: false,
+      activeAnn: null
+    };
+  }
+
   // Find currently active stroke
-  const activeAnn = annotations.find(
-    (ann) => currentTime >= ann.startTime && currentTime <= ann.endTime
-  );
+  const activeAnn = annotations.find((ann) => {
+    if (!ann) return false;
+    const start = typeof ann.startTime === 'number' ? ann.startTime : (Number(ann.start) || 0);
+    const end = typeof ann.endTime === 'number' ? ann.endTime : (Number(ann.end) || (start + 2));
+    return currentTime >= start && currentTime <= end;
+  });
 
   if (activeAnn) {
     const progress = getAnnotationProgress(activeAnn, currentTime);
@@ -650,31 +669,50 @@ export function calculateLaserPosition(annotations, currentTime) {
 
   // If in between strokes, glide smoothly from last ended stroke to upcoming stroke
   const pastAnns = annotations
-    .filter((a) => a.endTime <= currentTime)
-    .sort((a, b) => b.endTime - a.endTime);
+    .filter((a) => {
+      if (!a) return false;
+      const end = typeof a.endTime === 'number' ? a.endTime : (Number(a.end) || 0);
+      return end <= currentTime;
+    })
+    .sort((a, b) => {
+      const endA = typeof a.endTime === 'number' ? a.endTime : (Number(a.end) || 0);
+      const endB = typeof b.endTime === 'number' ? b.endTime : (Number(b.end) || 0);
+      return endB - endA;
+    });
+
   const futureAnns = annotations
-    .filter((a) => a.startTime > currentTime)
-    .sort((a, b) => a.startTime - b.startTime);
+    .filter((a) => {
+      if (!a) return false;
+      const start = typeof a.startTime === 'number' ? a.startTime : (Number(a.start) || 0);
+      return start > currentTime;
+    })
+    .sort((a, b) => {
+      const startA = typeof a.startTime === 'number' ? a.startTime : (Number(a.start) || 0);
+      const startB = typeof b.startTime === 'number' ? b.startTime : (Number(b.start) || 0);
+      return startA - startB;
+    });
 
   const prev = pastAnns[0];
   const next = futureAnns[0];
 
   if (prev && next) {
-    const gap = Math.max(0.1, next.startTime - prev.endTime);
-    const elapsed = currentTime - prev.endTime;
+    const prevEnd = typeof prev.endTime === 'number' ? prev.endTime : (Number(prev.end) || 0);
+    const nextStart = typeof next.startTime === 'number' ? next.startTime : (Number(next.start) || 0);
+    const gap = Math.max(0.1, nextStart - prevEnd);
+    const elapsed = currentTime - prevEnd;
     const t = Math.max(0, Math.min(1, elapsed / gap));
     const easeT = t * t * (3 - 2 * t);
 
     const prevTip = getAnnotationPenTip(prev, 1);
-    const nextStart = getAnnotationPenTip(next, 0);
+    const nextStartTip = getAnnotationPenTip(next, 0);
 
     const hoverFloatY = Math.sin(currentTime * 3) * 5;
     const hoverFloatX = Math.cos(currentTime * 2.5) * 4;
 
     return {
       pos: {
-        x: prevTip.x + (nextStart.x - prevTip.x) * easeT + hoverFloatX,
-        y: prevTip.y + (nextStart.y - prevTip.y) * easeT + hoverFloatY
+        x: prevTip.x + (nextStartTip.x - prevTip.x) * easeT + hoverFloatX,
+        y: prevTip.y + (nextStartTip.y - prevTip.y) * easeT + hoverFloatY
       },
       isDrawing: false,
       activeAnn: null
@@ -767,12 +805,12 @@ function getAnnotationPenTip(ann, t) {
       };
     }
     case 'arrow': {
-      const startX = ann.fromX;
-      const startY = ann.fromY;
-      const endX = ann.toX;
-      const endY = ann.toY;
-      const ctrlX = ann.controlX || (startX + endX) / 2;
-      const ctrlY = ann.controlY || (startY + endY) / 2;
+      const startX = typeof ann.fromX === 'number' ? ann.fromX : (Number(ann.x) || 1040);
+      const startY = typeof ann.fromY === 'number' ? ann.fromY : (Number(ann.y) || 300);
+      const endX = typeof ann.toX === 'number' ? ann.toX : (startX + (Number(ann.width) || 120));
+      const endY = typeof ann.toY === 'number' ? ann.toY : startY;
+      const ctrlX = typeof ann.controlX === 'number' ? ann.controlX : (startX + endX) / 2;
+      const ctrlY = typeof ann.controlY === 'number' ? ann.controlY : (startY + endY) / 2;
       const px = (1 - t) * (1 - t) * startX + 2 * (1 - t) * t * ctrlX + t * t * endX;
       const py = (1 - t) * (1 - t) * startY + 2 * (1 - t) * t * ctrlY + t * t * endY;
       return { x: px, y: py };

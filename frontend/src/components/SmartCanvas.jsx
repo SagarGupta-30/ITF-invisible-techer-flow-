@@ -77,7 +77,9 @@ export default function SmartCanvas({
       ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
       
       // Draw uploaded image on left half or full width
-      const imgRatio = loadedBgImage.width / loadedBgImage.height;
+      const imgRatio = (loadedBgImage.width && loadedBgImage.height) 
+        ? (loadedBgImage.width / loadedBgImage.height) 
+        : (16 / 9);
       let drawW = 920;
       let drawH = drawW / imgRatio;
       if (drawH > 960) {
@@ -100,13 +102,35 @@ export default function SmartCanvas({
       ctx.font = '700 28px Inter, sans-serif';
       ctx.fillStyle = '#0F172A';
       ctx.fillText('Live Solution & SmartBoard Steps', 1020, 120);
-    } else {
+    } else if (lesson?.isDefaultDemo) {
       drawDefaultSlide(ctx, lesson);
+    } else {
+      // Safe placeholder while custom uploaded image is loading
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(960, 60);
+      ctx.lineTo(960, 1020);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = '600 24px Inter, sans-serif';
+      ctx.fillStyle = '#64748B';
+      ctx.fillText(lesson?.title || 'Custom Question Slide', 140, 150);
+
+      ctx.font = '700 28px Inter, sans-serif';
+      ctx.fillStyle = '#0F172A';
+      ctx.fillText('Live Solution & SmartBoard Steps', 1020, 120);
     }
 
     // 2. Render all annotations up to currentTime
-    const annotations = lesson.annotations || [];
+    const annotations = lesson?.annotations || lesson?.actions || [];
     annotations.forEach((ann) => {
+      if (!ann) return;
       const isSelected = isEditMode && ann.id === selectedAnnotationId;
       renderAnnotation(ctx, ann, time, isSelected);
     });
@@ -125,7 +149,7 @@ export default function SmartCanvas({
 
   // Hit test for annotations in edit mode
   const findAnnotationAt = (x, y) => {
-    const annotations = lesson.annotations || [];
+    const annotations = lesson?.annotations || lesson?.actions || [];
     // Search in reverse so top-most is selected first
     for (let i = annotations.length - 1; i >= 0; i--) {
       const ann = annotations[i];

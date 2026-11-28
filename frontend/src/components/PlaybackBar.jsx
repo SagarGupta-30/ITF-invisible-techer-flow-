@@ -104,22 +104,24 @@ export default function PlaybackBar({
             </div>
 
             {/* Color-coded timestamp markers for annotations */}
-            {annotations.map((ann) => {
-              const markerPercent = (ann.startTime / totalDuration) * 100;
-              const isPast = currentTime >= ann.startTime;
+            {(annotations || []).map((ann) => {
+              if (!ann) return null;
+              const start = typeof ann.startTime === 'number' ? ann.startTime : (Number(ann.start) || 0);
+              const markerPercent = totalDuration > 0 ? (start / totalDuration) * 100 : 0;
+              const isPast = currentTime >= start;
               const dotColor = getDotColor(ann.type);
 
               return (
                 <div
-                  key={ann.id}
+                  key={ann.id || `marker-${start}`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onSeek(ann.startTime);
+                    onSeek(start);
                   }}
                   onMouseEnter={() => setHoveredDot(ann)}
                   onMouseLeave={() => setHoveredDot(null)}
                   className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 cursor-pointer z-10 transition-transform hover:scale-150"
-                  style={{ left: `${markerPercent}%` }}
+                  style={{ left: `${Math.min(100, Math.max(0, markerPercent))}%` }}
                 >
                   <div 
                     className="w-2.5 h-2.5 rounded-full border border-slate-900 shadow-sm transition-opacity"
@@ -137,7 +139,7 @@ export default function PlaybackBar({
           {hoveredDot && (
             <div 
               className="absolute -top-10 -translate-x-1/2 bg-slate-900 text-white text-[11px] font-medium px-2.5 py-1 rounded-md shadow-xl border border-slate-700 pointer-events-none z-30 whitespace-nowrap flex items-center gap-1.5"
-              style={{ left: `${(hoveredDot.startTime / totalDuration) * 100}%` }}
+              style={{ left: `${Math.min(100, Math.max(0, ((typeof hoveredDot.startTime === 'number' ? hoveredDot.startTime : (Number(hoveredDot.start) || 0)) / totalDuration) * 100))}%` }}
             >
               <span 
                 className="w-2 h-2 rounded-full" 

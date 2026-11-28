@@ -115,9 +115,12 @@ export default function EditDrawer({
 
       {/* Steps List */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
-        {annotations.map((ann, idx) => {
+        {(annotations || []).map((ann, idx) => {
+          if (!ann) return null;
+          const start = typeof ann.startTime === 'number' ? ann.startTime : (Number(ann.start) || 0);
+          const end = typeof ann.endTime === 'number' ? ann.endTime : (Number(ann.end) || (start + 2));
           const isSelected = ann.id === selectedAnnotationId;
-          const isActive = currentTime >= ann.startTime && currentTime <= ann.endTime;
+          const isActive = currentTime >= start && currentTime <= end;
 
           // Phase Tag
           const phaseText = ann.phase 
@@ -126,10 +129,10 @@ export default function EditDrawer({
 
           return (
             <div
-              key={ann.id}
+              key={ann.id || `drawer-step-${idx}`}
               onClick={() => {
                 onSelectAnnotation(ann.id);
-                onSeek(ann.startTime);
+                onSeek(start);
               }}
               className={`rounded-xl border p-3.5 transition-all cursor-pointer ${
                 isSelected
@@ -163,7 +166,7 @@ export default function EditDrawer({
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      onSeek(ann.startTime);
+                      onSeek(start);
                     }}
                     className="p-1 text-slate-400 hover:text-white"
                     title="Jump to time"
@@ -215,8 +218,11 @@ export default function EditDrawer({
                     type="number"
                     step="0.5"
                     min="0"
-                    value={ann.startTime}
-                    onChange={(e) => onUpdateAnnotation(ann.id, { startTime: parseFloat(e.target.value) || 0 })}
+                    value={ann.startTime ?? ann.start ?? 0}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value) || 0;
+                      onUpdateAnnotation(ann.id, { startTime: val, start: val });
+                    }}
                     className="w-12 bg-transparent text-white font-mono focus:outline-none"
                   />
                   <span>s</span>
@@ -229,8 +235,11 @@ export default function EditDrawer({
                     type="number"
                     step="0.5"
                     min="0"
-                    value={ann.endTime}
-                    onChange={(e) => onUpdateAnnotation(ann.id, { endTime: parseFloat(e.target.value) || 0 })}
+                    value={ann.endTime ?? ann.end ?? 2}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value) || 0;
+                      onUpdateAnnotation(ann.id, { endTime: val, end: val });
+                    }}
                     className="w-12 bg-transparent text-white font-mono focus:outline-none"
                   />
                   <span>s</span>
