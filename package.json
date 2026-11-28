@@ -1,0 +1,14 @@
+{
+  "name": "itf-root",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ITF (Invisible Teacher Flow) - Monorepo root scripts",
+  "scripts": {
+    "dev": "npm run dev:all",
+    "dev:all": "(cd backend && npm run dev) & (cd frontend && npm run dev)",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:backend": "cd backend && npm run dev",
+    "build": "cd frontend && npm run build",
+    "extract-audio": "bash extract_audio.sh"
+  }
+}
