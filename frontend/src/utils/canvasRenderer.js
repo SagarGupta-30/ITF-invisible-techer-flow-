@@ -440,32 +440,33 @@ export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = fals
 
 /**
  * Calculates current progress [0, 1] of an annotation based on currentTime
- * Constant human pen velocity:
- * - write: ~22 characters/second, min 0.9s, max 4.5s
- * - diagram_motion: up to 4.2s
- * - highlight/underline/circle/box: 1.1s - 1.6s
+ * Zero-lag perceptual lead-in (-0.25s) & brisk real-time pen velocity:
+ * - write: 36 characters/second, min 0.45s, max 1.8s
+ * - diagram_motion: up to 3.6s
+ * - highlight/underline/circle/box: 0.9s - 1.4s
  */
 export function getAnnotationProgress(ann, currentTime) {
   if (!ann) return 0;
   const start = typeof ann.startTime === 'number' ? ann.startTime : (Number(ann.start) || 0);
   const end = typeof ann.endTime === 'number' ? ann.endTime : (Number(ann.end) || (start + 2));
-  if (currentTime < start) return 0;
+  const effectiveStart = Math.max(0, start - 0.25);
+  if (currentTime < effectiveStart) return 0;
 
-  const totalSlot = Math.max(0.1, end - start);
+  const totalSlot = Math.max(0.1, end - effectiveStart);
   let effectiveDuration;
 
   if (ann.type === 'write') {
     const charCount = (ann.text || ann.title || '').length;
-    const naturalDuration = Math.min(Math.max(charCount / 22, 0.9), 4.5);
-    effectiveDuration = Math.min(Math.max(totalSlot, 0.8), naturalDuration);
+    const naturalDuration = Math.min(Math.max(charCount / 36, 0.45), 1.8);
+    effectiveDuration = Math.min(Math.max(totalSlot, 0.45), naturalDuration);
   } else if (ann.type === 'diagram_motion') {
-    effectiveDuration = Math.min(totalSlot, 4.2);
+    effectiveDuration = Math.min(totalSlot, 3.6);
   } else {
-    const naturalDuration = ann.type === 'box' ? 1.6 : (ann.type === 'circle' ? 1.4 : 1.2);
+    const naturalDuration = ann.type === 'box' ? 1.4 : (ann.type === 'circle' ? 1.2 : 1.0);
     effectiveDuration = Math.min(totalSlot, naturalDuration);
   }
 
-  const elapsed = currentTime - start;
+  const elapsed = currentTime - effectiveStart;
   if (elapsed >= effectiveDuration) return 1;
 
   const t = elapsed / effectiveDuration;
@@ -510,8 +511,9 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
     }
 
     case 'underline': {
-      // Sketchy red pen line drawing left-to-right with slight organic waviness
+      // Sketchy red pen line hugging the bottom baseline of the target text box
       const currentWidth = resolved.width * progress;
+      const baselineY = resolved.y + (resolved.height ? resolved.height * 0.88 : 0);
       ctx.strokeStyle = ann.color || '#EF4444';
       ctx.lineWidth = ann.lineWidth || 3.5;
       ctx.lineCap = 'round';
@@ -521,8 +523,8 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
       const segments = Math.max(2, Math.floor(currentWidth / 15));
       for (let i = 0; i <= segments; i++) {
         const segX = resolved.x + (currentWidth * (i / segments));
-        const wave = Math.sin(i * 0.9) * 1.5;
-        const segY = resolved.y + wave;
+        const wave = Math.sin(i * 0.9) * 1.2;
+        const segY = baselineY + wave;
         if (i === 0) ctx.moveTo(segX, segY);
         else ctx.lineTo(segX, segY);
       }
@@ -530,7 +532,7 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
 
       penTip = {
         x: resolved.x + currentWidth,
-        y: resolved.y
+        y: baselineY
       };
       break;
     }

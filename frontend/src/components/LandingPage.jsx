@@ -167,6 +167,32 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
       }
     }
 
+    // Sequential voice-to-writing resonance guard: ensure write steps never collide (< 0.65s gap)
+    // and clamp all timestamps cleanly within the audio duration
+    let prevWriteStart = null;
+    actions = actions.map((act) => {
+      if (act.type !== 'write') {
+        const clampedEnd = duration ? Math.min(duration, act.end) : act.end;
+        const clampedStart = Math.min(act.start, Math.max(0, clampedEnd - 0.3));
+        return { ...act, start: clampedStart, startTime: clampedStart, end: clampedEnd, endTime: clampedEnd };
+      }
+      let s = act.start;
+      if (prevWriteStart !== null && s < prevWriteStart + 0.65) {
+        s = Math.round((prevWriteStart + 0.65) * 100) / 100;
+      }
+      if (duration) {
+        s = Math.min(s, Math.max(0, duration - 0.6));
+      }
+      let e = Math.max(s + 0.6, act.end);
+      if (duration) {
+        e = Math.min(e, duration);
+      }
+      s = Math.round(s * 100) / 100;
+      e = Math.round(e * 100) / 100;
+      prevWriteStart = s;
+      return { ...act, start: s, startTime: s, end: e, endTime: e };
+    });
+
     return {
       _id: raw?._id || raw?.contentHash || `lesson-${Date.now()}`,
       contentHash: raw?.contentHash,

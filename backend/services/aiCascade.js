@@ -35,11 +35,11 @@ You will analyze:
 YOUR GOAL:
 Generate a time-synced whiteboard action timeline choreographed strictly across our 3-Phase Teaching Pedagogy:
 
-PHASE 1 — Understand the Question (Beginning of audio):
-- As the teacher reads and breaks down the problem statement:
-  - "highlight" & "underline" RULE: ONLY highlight or underline actual visible printed text/numbers in the question image at the EXACT timestamp the teacher speaks those specific words (e.g., highlight "distance between" when the teacher asks what to find; highlight "A (1, 2)" and "(4, 6)" when the teacher reads out the coordinates).
-  - STRICT TEXT-ROW ALIGNMENT: Measure the exact vertical y and height (24–32 in [0..1000] image space) of that specific printed text line—NEVER place a highlight or underline on empty whitespace between lines or below the question!
-  - Use translucent yellow ("rgba(253, 224, 71, 0.42)") for "highlight" and sketchy red pen ("#EF4444") for "underline" on core equations/target phrases.
+PHASE 1 — Understand the Question (Beginning of audio, starting at ~0.5s):
+- Map spoken sentences continuously from 0.5s onward so there is NEVER an 8–10 second silent gap on the board while the teacher is speaking.
+- "highlight" & "underline" RULE: ONLY highlight or underline actual visible printed text/numbers in the question image at the EXACT timestamp the teacher speaks those specific words (e.g., highlight "distance between" around x: 130..410 AND underline "points A (1, 2) and (4, 6)" around x: 415..780 on the exact same question text row y!).
+- STRICT TEXT-ROW ALIGNMENT: Measure the exact vertical y and height (24–32 in [0..1000] image space) of that specific printed text line—NEVER place a highlight or underline on empty whitespace between lines or below the question!
+- Use translucent yellow ("rgba(253, 224, 71, 0.42)") for "highlight" and sketchy red pen ("#EF4444") for "underline" on core equations/coordinates.
 
 PHASE 2 — Visualize with a Diagram First (Middle of audio):
 - BEFORE writing any algebraic calculus, when the teacher describes the physical scenario:
@@ -52,11 +52,12 @@ PHASE 3 — Student-Friendly, Voice-Matched Derivation & Final Answer:
   1. Write the given values clearly (e.g., "Given: (x₁, y₁) = (1, 2), (x₂, y₂) = (4, 6)").
   2. Write the standard formula clearly (e.g., "d = √[(x₂ - x₁)² + (y₂ - y₁)²]").
   3. Show clean step-by-step substitution (e.g., "d = √[(4 - 1)² + (6 - 2)²] = √(3² + 4²)").
-  4. Always include the COMPLETE final evaluated answer (e.g., "d = √25 = 5 units") as the final "write" step and frame it with "type": "box" (color: "#16A34A") — NEVER cut off before the final evaluated value!
+  4. Always include the COMPLETE final evaluated answer (e.g., "d = √25 = 5 units" or "c = √61 ≈ 7.8") as the final "write" step and frame it with "type": "box" (color: "#16A34A") — NEVER cut off before the final evaluated value!
+  5. HONOR QUESTION FORMATTING CONSTRAINTS: Read any formatting instructions printed on the slide (e.g., "Give your answer to 1 decimal place", "in terms of π", "in km/h") and ensure the final boxed answer strictly matches that format!
 - Emit each derivation step ("type": "write", color: "#1E3A8A", fontSize: 26) synced to the exact seconds the teacher speaks the math.
 - Increment "y" by 65-75 units per line so steps never overlap!
 - Connect to the correct option with "type": "arrow" (optional).
-- Finish with "type": "circle" (color: "#16A34A") drawing a crisp green oval directly around the announced final answer option's row (e.g. "(C) 5 units") on the left image when the teacher announces the final option.
+- CONDITIONAL MCQ CIRCLING (STRICT): Inspect the uploaded question image first. ONLY emit a "circle" action (color: "#16A34A") if explicit multiple-choice options ((A)/(B)/(C)/(D) or a)/b)/c)/d) or 1)/2)/3)/4)) are visibly printed in the image! If the image is a subjective / worked-example problem with NO MCQ options, DO NOT emit any "circle" action—end cleanly with the final green "box" on the right panel!
 
 CRITICAL TIMELINE & DURATION RULES:
 - Timestamps ("start", "end") MUST span the ENTIRE spoken duration of the audio from 0s to the final second of the recording!
@@ -172,6 +173,40 @@ function normalizeActions(rawActions = [], targetDuration = null, isWhisperAncho
     }
   }
 
+  // Enforce sequential voice-to-writing resonance guard on `write` steps:
+  // Keep each `write` step anchored while ensuring minimum 0.65s sequential gap and clamping within targetDuration
+  let prevWriteStart = null;
+  actions = actions.map((act) => {
+    if (act.type !== 'write') {
+      const clampedEnd = targetDuration ? Math.min(targetDuration, act.end) : act.end;
+      const clampedStart = Math.min(act.start, Math.max(0, clampedEnd - 0.3));
+      return { ...act, start: clampedStart, startTime: clampedStart, end: clampedEnd, endTime: clampedEnd };
+    }
+
+    let s = act.start;
+    if (prevWriteStart !== null && s < prevWriteStart + 0.65) {
+      s = Math.round((prevWriteStart + 0.65) * 100) / 100;
+    }
+    if (targetDuration) {
+      s = Math.min(s, Math.max(0, targetDuration - 0.6));
+    }
+    let e = Math.max(s + 0.6, act.end);
+    if (targetDuration) {
+      e = Math.min(e, targetDuration);
+    }
+    s = Math.round(s * 100) / 100;
+    e = Math.round(e * 100) / 100;
+    prevWriteStart = s;
+
+    return {
+      ...act,
+      start: s,
+      startTime: s,
+      end: e,
+      endTime: e
+    };
+  });
+
   return actions;
 }
 
@@ -237,8 +272,8 @@ async function transcribeAudioWithWhisper(audioPath) {
         .join('\n');
     }
 
-    const totalAudioDuration = words.length > 0 
-      ? Math.ceil(words[words.length - 1].end) 
+    const totalAudioDuration = words.length > 0
+      ? Math.ceil(words[words.length - 1].end)
       : (segments.length > 0 ? Math.ceil(segments[segments.length - 1].end) : null);
 
     console.log(`[AI Cascade] Step A Complete: Extracted ${words.length} words across ${segments.length} segments (Total: ${totalAudioDuration}s).`);
@@ -272,7 +307,7 @@ async function callGemini(modelName, imagePath, imageMimeType, audioPath, audioM
 
   try {
     const audioDuration = whisperData?.totalAudioDuration || getAudioDurationInSeconds(audioPath) || 55;
-    
+
     // Upload image file
     console.log(`[AI Cascade] Uploading image (${finalImgMime}) to Gemini (${modelName})...`);
     const imageUpload = await ai.files.upload({
@@ -294,17 +329,19 @@ Below is the exact speech transcription with high-precision spoken timestamps ex
 ${whisperData.formattedTranscript}
 
 CRITICAL INSTRUCTIONS:
-1. WORD-LEVEL TIMESTAMP LOCK & EXACT SPOKEN-PHRASE HIGHLIGHTING:
-   - Every single action's "start" and "end" MUST lock to the EXACT SECOND the teacher actually speaks those specific words!
-   - For "highlight" and "underline" on the left question image: ONLY highlight/underline actual visible words or numbers at the exact moment the teacher speaks them (e.g. "distance between", "A (1, 2)", "(4, 6)"). Align tightly to that printed text line (height: 24–32 in [0..1000] image space) — NEVER place highlights on blank whitespace!
-   - Start writing the first solution step ("write") as soon as the teacher begins solving/calculating (typically around 25%–35% of the audio duration), and space each "write" action across the spoken segments where each step is spoken—NEVER bunch all "write" steps into the final 5 seconds!
-2. STUDENT-FRIENDLY SOLUTION FORMATTING & COMPLETE FINAL ANSWER:
-   - Format "write" steps cleanly in standard textbook notation matching the teacher's voice: (1) Given values, (2) Standard formula, (3) Step-by-step substitution, (4) Complete final evaluated answer (e.g. "d = √25 = 5 units") framed inside the final green "box" — never cut off before the final number and units!
-3. ACCURATE MCQ OPTION COORDINATES (MANDATORY):
-   - When circling the final answer option ("type": "circle") as the teacher announces it (e.g. "Option C, 5 units"):
-   - Inspect the ENTIRE image height (y: 0..1000). The MCQ options (a), (b), (c), (d) are located in the LOWER HALF of the slide (y: 520 to 920), strictly below the question statement, with x typically around 110..260 for left-aligned options.
-   - NEVER place the circle in the top half (y: 0..450) where the question text lives!
-   - Set radiusX: 55-85, radiusY: 28-42 so the green oval surrounds the option letter and value cleanly (at the exact vertical row of the correct option).
+1. CONTINUOUS SPOKEN SYNC & BASELINE ALIGNMENT:
+   - Map spoken sentences continuously from 0.5s onward so there is NEVER an 8–10 second dead gap on the board while the teacher is speaking!
+   - For "highlight" and "underline" on the left question image: ONLY mark actual visible words or numbers at the exact moment the teacher speaks them (e.g. highlight "distance between" at x: 130..410 AND underline "points A (1, 2) and (4, 6)" at x: 415..780 on the exact same question text row y, with height: 24–32). NEVER place highlights on blank whitespace!
+   - Start writing the first solution step ("write") as soon as the teacher begins solving/calculating (typically around 25%–35% of the audio duration), and space each "write" action continuously across the spoken segments—NEVER bunch all "write" steps into the final 5 seconds!
+2. CLEAN TEXTBOOK VARIABLES & UNICODE MATH (MANDATORY):
+   - Cross-check Whisper's audio transcript against the uploaded question image so phonetic transcription slips (such as "x1, y1" transcribed as "a1, b1") are corrected to the exact symbols in the question (x₁, y₁, x₂, y₂).
+   - ALWAYS render Unicode superscripts (² instead of ^2, ³ instead of ^3) and subscripts (₁, ₂).
+   - Format "write" steps cleanly in standard textbook notation: (1) Given values, (2) Standard formula, (3) Step-by-step substitution, (4) Complete final evaluated answer (e.g. "d = √25 = 5 units" or "c = √61 ≈ 7.8") framed inside the final green "box" — never cut off before the final number and units!
+   - HONOR QUESTION FORMATTING INSTRUCTIONS: Read any formatting constraints printed on the question slide (e.g., "Give your answer to 1 decimal place", "in terms of π", "in km/h") and include that exact evaluated value in the final boxed step.
+3. CONDITIONAL MCQ OPTION CIRCLING (STRICT):
+   - Inspect the uploaded question image first: ONLY emit a "circle" action if explicit multiple-choice options ((A)/(B)/(C)/(D) or a)/b)/c)/d) or 1)/2)/3)/4)) are visibly printed in the image!
+   - If the image is a subjective / worked-example problem with NO MCQ options, DO NOT emit any "circle" action — end cleanly with the final green "box" around the evaluated answer on the right panel.
+   - When MCQ options ARE present, inspect the ENTIRE image height (y: 0..1000). The MCQ options sit in the LOWER HALF of the slide (y: 520 to 920), strictly below the question statement, with x typically around 110..260 for left-aligned options. NEVER place the circle in the top half (y: 0..450)! Set radiusX: 55-85, radiusY: 28-42.
 4. GRANULAR CONTINUOUS STEPS: Generate bite-sized steps across the ENTIRE duration (${audioDuration}s). Never leave large dead gaps.
 5. "totalDuration" MUST be ${audioDuration}.
 `;
@@ -390,10 +427,14 @@ ${PEDAGOGY_SYSTEM_PROMPT}
 IMPORTANT — TRANSCRIPT-DRIVEN MODE (NO VISION INPUT):
 Gemini Vision is temporarily unavailable, so you must choreograph the entire SmartBoard lesson strictly from the teacher's spoken Whisper transcript below.
 - Extract the ACTUAL subject, topic, equations, numbers, intermediate steps, and final option letter/answer spoken by the teacher.
+- Correct any phonetic Whisper slips (e.g., "a1, b1" -> "x₁, y₁") to standard textbook variables (x₁, y₁, x₂, y₂) and ALWAYS use Unicode superscripts (² instead of ^2).
+- Map spoken sentences continuously from 0.5s onward so there are no long dead gaps on the board.
+- MANDATORY COMPLETENESS: Your JSON "actions" array MUST include BOTH Phase 1 ("highlight"/"underline" on the left) AND all Phase 3 ("write" derivation steps and final "box") spanning from 0.5s to ${totalAudioDuration}s. Never stop after Phase 1!
+- HONOR FORMATTING CONSTRAINTS: If the teacher mentions a rounding/unit instruction (e.g. "to 1 decimal place", "in terms of π", "in km/h"), include that exact evaluated value (e.g. "c = √61 ≈ 7.8") in the final boxed step.
 - NEVER invent unrelated formulas or placeholder steps. Every "write" step must reflect the exact math/concepts spoken in the transcript.
 - Place Phase 1 "highlight" / "underline" cues on the left question area (x: 80..320, y: 180..450) when the teacher reads the problem statement.
 - Only emit "diagram_motion" if the teacher actually describes physical motion; otherwise start derivations cleanly in the right solution area (x: 540, y: 260, incrementing y by 75 per line).
-- Frame the final spoken answer with "type": "box" (color: "#16A34A") and circle the spoken final option letter in the lower half of the slide (y: 560..860) with "type": "circle".
+- Frame the final spoken answer with "type": "box" (color: "#16A34A"). ONLY emit a "circle" action in the lower half of the slide (y: 560..860) if the teacher explicitly announces an MCQ option letter (e.g., "Option A/B/C/D"); if it is a subjective / worked-example problem with no MCQ options, DO NOT emit any "circle" action!
 - Lock every action's "start" and "end" timestamp to the exact spoken timestamps below, and set "totalDuration": ${totalAudioDuration}.
 
 GROUND-TRUTH WHISPER TIMESTAMPS:
