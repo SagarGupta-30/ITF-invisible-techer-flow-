@@ -235,28 +235,66 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
     await new Promise((r) => setTimeout(r, 700));
     setGenerationStep(3); // "Choreographing pen strokes..."
 
-    // Step 3: Attempt backend call with strict normalization
+    // Step 3: Attempt backend call with automatic 1-time retry after 2s on cold start / 5xx / timeout
     try {
       const formData = new FormData();
       formData.append('image', slideFile);
       formData.append('slide', slideFile);
       formData.append('audio', audioFile);
 
-      const response = await fetch(`${API_BASE_URL}/api/generate`, {
-        method: 'POST',
-        body: formData,
-      }).catch((err) => {
-        console.warn('Backend connection failed:', err);
-        return null;
-      });
+      const attemptGenerate = async () => {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 120000);
+        try {
+          const response = await fetch(`${API_BASE_URL}/api/generate`, {
+            method: 'POST',
+            body: formData,
+            signal: controller.signal,
+          });
+          clearTimeout(timeoutId);
+          return response;
+        } catch (fetchErr) {
+          clearTimeout(timeoutId);
+          throw fetchErr;
+        }
+      };
 
-      if (!response) {
-        throw new Error('Backend server is not reachable. Ensure the backend server is running on port 5000.');
+      let response = null;
+      let lastErrorMsg = null;
+
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          response = await attemptGenerate();
+          if (response.ok) {
+            break;
+          }
+          const errorData = await response.json().catch(() => null);
+          lastErrorMsg = errorData?.error || errorData?.message || `Server returned error status ${response.status}`;
+
+          // Retry once after 2 seconds on 5xx (e.g. Render cold start or Gemini rate limit / 503)
+          if (attempt === 1 && response.status >= 500) {
+            console.warn(`[LandingPage] Attempt 1 returned ${response.status}. Retrying in 2s...`);
+            await new Promise((r) => setTimeout(r, 2000));
+            continue;
+          }
+          throw new Error(lastErrorMsg);
+        } catch (err) {
+          const isAbort = err?.name === 'AbortError';
+          lastErrorMsg = isAbort
+            ? 'Request timed out — AI service busy, please click Generate Teacher Flow again.'
+            : (err?.message || 'Backend server is not reachable.');
+
+          if (attempt === 1 && (isAbort || !response || response.status >= 500)) {
+            console.warn('[LandingPage] Attempt 1 failed/timed out. Retrying in 2s...', lastErrorMsg);
+            await new Promise((r) => setTimeout(r, 2000));
+            continue;
+          }
+          throw new Error(lastErrorMsg);
+        }
       }
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => null);
-        throw new Error(errorData?.error || errorData?.message || `Server returned error status ${response.status}`);
+      if (!response || !response.ok) {
+        throw new Error(lastErrorMsg || 'AI service busy — please click Generate Teacher Flow again');
       }
 
       const data = await response.json().catch(() => null);
