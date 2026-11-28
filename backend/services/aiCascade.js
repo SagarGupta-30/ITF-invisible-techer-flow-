@@ -37,22 +37,26 @@ Generate a time-synced whiteboard action timeline choreographed strictly across 
 
 PHASE 1 — Understand the Question (Beginning of audio):
 - As the teacher reads and breaks down the problem statement:
-  - "highlight": Translucent vibrant gold (rgba(250, 204, 21, 0.38)) over key problem givens/clues.
-  - "underline": Sketchy red pen (#EF4444) on core equations or formulas in the question.
-  - "highlight": Over the target question (what we need to find).
+  - "highlight" & "underline" RULE: ONLY highlight or underline actual visible printed text/numbers in the question image at the EXACT timestamp the teacher speaks those specific words (e.g., highlight "distance between" when the teacher asks what to find; highlight "A (1, 2)" and "(4, 6)" when the teacher reads out the coordinates).
+  - STRICT TEXT-ROW ALIGNMENT: Measure the exact vertical y and height (24–32 in [0..1000] image space) of that specific printed text line—NEVER place a highlight or underline on empty whitespace between lines or below the question!
+  - Use translucent yellow ("rgba(253, 224, 71, 0.42)") for "highlight" and sketchy red pen ("#EF4444") for "underline" on core equations/target phrases.
 
 PHASE 2 — Visualize with a Diagram First (Middle of audio):
 - BEFORE writing any algebraic calculus, when the teacher describes the physical scenario:
   - Emit a "diagram_motion" action in the upper solution whitespace.
   - Format: { "id": "p2-diagram", "phase": 2, "type": "diagram_motion", "title": "Particle Motion Diagram", "start": <time>, "end": <time>, "x": 540, "y": 180, "width": 380, "height": 110, "startLabel": "t=0, v=0", "endLabel": "t=?, v=0", "color": "#0284C7" }
 
-PHASE 3 — Step-by-Step Derivation & Final Answer (Progressive across solving):
-- Start writing the first solution step ("write") as soon as the teacher begins solving/calculating (typically around 25%–35% of the audio duration), and space each "write" action across the spoken segments where each step (e.g. Δx, Δy, substitution, final answer) is spoken—NEVER bunch all "write" steps into the final 5 seconds!
+PHASE 3 — Student-Friendly, Voice-Matched Derivation & Final Answer:
+- Start writing the first solution step ("write") as soon as the teacher begins solving/calculating (typically around 25%–35% of the audio duration), and space each "write" action across the spoken segments where each step is spoken—NEVER bunch all "write" steps into the final 5 seconds!
+- Format right-panel "write" steps cleanly using standard textbook/teacher notation matching the teacher's voice:
+  1. Write the given values clearly (e.g., "Given: (x₁, y₁) = (1, 2), (x₂, y₂) = (4, 6)").
+  2. Write the standard formula clearly (e.g., "d = √[(x₂ - x₁)² + (y₂ - y₁)²]").
+  3. Show clean step-by-step substitution (e.g., "d = √[(4 - 1)² + (6 - 2)²] = √(3² + 4²)").
+  4. Always include the COMPLETE final evaluated answer (e.g., "d = √25 = 5 units") as the final "write" step and frame it with "type": "box" (color: "#16A34A") — NEVER cut off before the final evaluated value!
 - Emit each derivation step ("type": "write", color: "#1E3A8A", fontSize: 26) synced to the exact seconds the teacher speaks the math.
 - Increment "y" by 65-75 units per line so steps never overlap!
-- Frame the final answer with "type": "box" (color: "#16A34A").
 - Connect to the correct option with "type": "arrow" (optional).
-- Finish with "type": "circle" (color: "#16A34A") drawing an oval around the correct MCQ option (e.g. (C) 5 units) on the left image (x around 110..260, y at the exact vertical row of that option) right when the teacher states the final answer.
+- Finish with "type": "circle" (color: "#16A34A") drawing a crisp green oval directly around the announced final answer option's row (e.g. "(C) 5 units") on the left image when the teacher announces the final option.
 
 CRITICAL TIMELINE & DURATION RULES:
 - Timestamps ("start", "end") MUST span the ENTIRE spoken duration of the audio from 0s to the final second of the recording!
@@ -290,19 +294,18 @@ Below is the exact speech transcription with high-precision spoken timestamps ex
 ${whisperData.formattedTranscript}
 
 CRITICAL INSTRUCTIONS:
-1. WORD-LEVEL TIMESTAMP LOCK & PROGRESSIVE WRITING:
+1. WORD-LEVEL TIMESTAMP LOCK & EXACT SPOKEN-PHRASE HIGHLIGHTING:
    - Every single action's "start" and "end" MUST lock to the EXACT SECOND the teacher actually speaks those specific words!
-   - Start writing the first solution step ("write") as soon as the teacher begins solving/calculating (typically around 25%–35% of the audio duration), and space each "write" action across the spoken segments where each step (Δx, Δy, substitution, final answer) is spoken—NEVER bunch all "write" steps into the final 5 seconds!
-2. ACCURATE MCQ OPTION COORDINATES (MANDATORY):
-   - When circling the final answer option ("type": "circle") as the teacher states the final answer:
+   - For "highlight" and "underline" on the left question image: ONLY highlight/underline actual visible words or numbers at the exact moment the teacher speaks them (e.g. "distance between", "A (1, 2)", "(4, 6)"). Align tightly to that printed text line (height: 24–32 in [0..1000] image space) — NEVER place highlights on blank whitespace!
+   - Start writing the first solution step ("write") as soon as the teacher begins solving/calculating (typically around 25%–35% of the audio duration), and space each "write" action across the spoken segments where each step is spoken—NEVER bunch all "write" steps into the final 5 seconds!
+2. STUDENT-FRIENDLY SOLUTION FORMATTING & COMPLETE FINAL ANSWER:
+   - Format "write" steps cleanly in standard textbook notation matching the teacher's voice: (1) Given values, (2) Standard formula, (3) Step-by-step substitution, (4) Complete final evaluated answer (e.g. "d = √25 = 5 units") framed inside the final green "box" — never cut off before the final number and units!
+3. ACCURATE MCQ OPTION COORDINATES (MANDATORY):
+   - When circling the final answer option ("type": "circle") as the teacher announces it (e.g. "Option C, 5 units"):
    - Inspect the ENTIRE image height (y: 0..1000). The MCQ options (a), (b), (c), (d) are located in the LOWER HALF of the slide (y: 520 to 920), strictly below the question statement, with x typically around 110..260 for left-aligned options.
    - NEVER place the circle in the top half (y: 0..450) where the question text lives!
    - Set radiusX: 55-85, radiusY: 28-42 so the green oval surrounds the option letter and value cleanly (at the exact vertical row of the correct option).
-3. GRANULAR CONTINUOUS STEPS: Generate bite-sized steps (1 step per sentence or formula, max ~55 characters per "write" action) across the ENTIRE duration (${audioDuration}s). Never leave large dead gaps.
-4. PEDAGOGY PHASES:
-   - Phase 1 (Understand Question): Highlights on given conditions and red underlines on equations.
-   - Phase 2 (Diagram): 1D motion diagram right when the teacher describes the physical motion.
-   - Phase 3 (Derivation & Answer): Step-by-step calculus/algebra, final answer box, and option circle.
+4. GRANULAR CONTINUOUS STEPS: Generate bite-sized steps across the ENTIRE duration (${audioDuration}s). Never leave large dead gaps.
 5. "totalDuration" MUST be ${audioDuration}.
 `;
       promptContents.push(whisperPrompt);

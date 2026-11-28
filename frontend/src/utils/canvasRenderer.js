@@ -487,32 +487,24 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
 
   switch (ann.type) {
     case 'highlight': {
-      // Vibrant translucent gold marker sweep with crisp bottom accent edge
+      // Realistic soft-edged translucent yellow highlighter sweep tightly fitted to text height
       const currentWidth = resolved.width * progress;
-      const highlightColor = (ann.color && !ann.color.includes('253, 224, 71')) 
-        ? ann.color 
-        : 'rgba(250, 204, 21, 0.38)';
-      
-      ctx.fillStyle = highlightColor;
-      roundRect(ctx, resolved.x, resolved.y, currentWidth, resolved.height, 8);
-      ctx.fill();
+      const fittedHeight = Math.max(20, Math.min(resolved.height || 30, 42));
+      const highlightColor = (ann.color && !ann.color.includes('250, 204, 21') && !ann.color.includes('253, 224, 71'))
+        ? ann.color
+        : 'rgba(253, 224, 71, 0.42)';
 
-      // Crisp luminous bottom accent edge for high contrast on dark & light slides
-      if (currentWidth > 6) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.strokeStyle = 'rgba(234, 179, 8, 0.85)';
-        ctx.lineWidth = 2.5;
-        ctx.lineCap = 'round';
-        ctx.moveTo(resolved.x + 3, resolved.y + resolved.height - 1);
-        ctx.lineTo(resolved.x + currentWidth - 3, resolved.y + resolved.height - 1);
-        ctx.stroke();
-        ctx.restore();
-      }
+      ctx.save();
+      ctx.shadowColor = 'rgba(253, 224, 71, 0.35)';
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = highlightColor;
+      roundRect(ctx, resolved.x, resolved.y, currentWidth, fittedHeight, 6);
+      ctx.fill();
+      ctx.restore();
 
       penTip = {
         x: resolved.x + currentWidth,
-        y: resolved.y + resolved.height / 2
+        y: resolved.y + fittedHeight / 2
       };
       break;
     }
