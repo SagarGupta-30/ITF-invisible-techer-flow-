@@ -137,6 +137,36 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
       ? Math.round(effectiveAudioDur)
       : ((!isNaN(rawDuration) && rawDuration > 0) ? rawDuration : Math.max(30, Math.ceil(maxEnd + 2)));
 
+    // Smart timeline guard: if all `write` steps start in the final 20% of the audio (bunched at the end),
+    // smoothly distribute their `start` times evenly from duration * 0.30 to duration * 0.88
+    const writeIndices = [];
+    actions.forEach((a, idx) => {
+      if (a.type === 'write') writeIndices.push(idx);
+    });
+    if (writeIndices.length >= 2 && duration > 10) {
+      const minWriteStart = Math.min(...writeIndices.map(idx => actions[idx].start));
+      if (minWriteStart >= duration * 0.80) {
+        const startWindow = duration * 0.30;
+        const endWindow = duration * 0.88;
+        const stepCount = writeIndices.length;
+        const gap = stepCount > 1 ? (endWindow - startWindow) / (stepCount - 1) : 0;
+        const stepSpan = Math.max(1.8, Math.min(4.5, gap * 0.85 || 3.0));
+        console.log(`[normalizeLesson] All ${stepCount} write steps bunched at end (>= ${minWriteStart}s of ${duration}s). Distributing across ${startWindow.toFixed(1)}s–${endWindow.toFixed(1)}s...`);
+        writeIndices.forEach((actionIdx, orderIdx) => {
+          const newStart = Math.round((startWindow + orderIdx * gap) * 10) / 10;
+          const newEnd = Math.round(Math.min(duration * 0.94, newStart + stepSpan) * 10) / 10;
+          actions[actionIdx] = {
+            ...actions[actionIdx],
+            start: newStart,
+            startTime: newStart,
+            end: newEnd,
+            endTime: newEnd,
+            phase: 3
+          };
+        });
+      }
+    }
+
     return {
       _id: raw?._id || raw?.contentHash || `lesson-${Date.now()}`,
       contentHash: raw?.contentHash,

@@ -46,19 +46,20 @@ PHASE 2 — Visualize with a Diagram First (Middle of audio):
   - Emit a "diagram_motion" action in the upper solution whitespace.
   - Format: { "id": "p2-diagram", "phase": 2, "type": "diagram_motion", "title": "Particle Motion Diagram", "start": <time>, "end": <time>, "x": 540, "y": 180, "width": 380, "height": 110, "startLabel": "t=0, v=0", "endLabel": "t=?, v=0", "color": "#0284C7" }
 
-PHASE 3 — Step-by-Step Derivation & Final Answer (Latter half of audio):
+PHASE 3 — Step-by-Step Derivation & Final Answer (Progressive across solving):
+- Start writing the first solution step ("write") as soon as the teacher begins solving/calculating (typically around 25%–35% of the audio duration), and space each "write" action across the spoken segments where each step (e.g. Δx, Δy, substitution, final answer) is spoken—NEVER bunch all "write" steps into the final 5 seconds!
 - Emit each derivation step ("type": "write", color: "#1E3A8A", fontSize: 26) synced to the exact seconds the teacher speaks the math.
 - Increment "y" by 65-75 units per line so steps never overlap!
 - Frame the final answer with "type": "box" (color: "#16A34A").
 - Connect to the correct option with "type": "arrow" (optional).
-- Finish with "type": "circle" (color: "#16A34A") drawing an oval around the correct MCQ option on the left.
+- Finish with "type": "circle" (color: "#16A34A") drawing an oval around the correct MCQ option (e.g. (C) 5 units) on the left image (x around 110..260, y at the exact vertical row of that option) right when the teacher states the final answer.
 
 CRITICAL TIMELINE & DURATION RULES:
 - Timestamps ("start", "end") MUST span the ENTIRE spoken duration of the audio from 0s to the final second of the recording!
-- NEVER bunch or compress all whiteboard actions into the first 15-30 seconds if the teacher is explaining for 1, 3, or 6+ minutes!
+- NEVER bunch or compress all whiteboard actions into the first 15-30 seconds OR push all "write" steps into the final 5 seconds!
 - Phase 1 (Problem Breakdown): First 20-30% of the audio duration.
-- Phase 2 (Diagram): Middle 20-40% of the audio duration.
-- Phase 3 (Derivation & Final Answer): Remaining 40-100% of the audio duration, with the final answer box and option circle appearing in the final 5-10% of the explanation.
+- Phase 2 (Diagram): ~20-35% of the audio duration (if physical motion applies).
+- Phase 3 (Derivation & Final Answer): Begin writing steps around 25-35% of the audio duration and space them evenly as each equation/substitution is spoken, with the final answer box and option circle appearing in the final 5-10% of the explanation.
 - "totalDuration" in the response MUST match the full duration of the audio in seconds.
 
 CRITICAL COORDINATE & COLLISION RULES:
@@ -289,14 +290,14 @@ Below is the exact speech transcription with high-precision spoken timestamps ex
 ${whisperData.formattedTranscript}
 
 CRITICAL INSTRUCTIONS:
-1. WORD-LEVEL TIMESTAMP LOCK:
+1. WORD-LEVEL TIMESTAMP LOCK & PROGRESSIVE WRITING:
    - Every single action's "start" and "end" MUST lock to the EXACT SECOND the teacher actually speaks those specific words!
-   - Do NOT trigger actions 10-15 seconds early! If the teacher says "let's find the fraction lost" at 38.2s, the write action MUST start at 38.2s.
+   - Start writing the first solution step ("write") as soon as the teacher begins solving/calculating (typically around 25%–35% of the audio duration), and space each "write" action across the spoken segments where each step (Δx, Δy, substitution, final answer) is spoken—NEVER bunch all "write" steps into the final 5 seconds!
 2. ACCURATE MCQ OPTION COORDINATES (MANDATORY):
-   - When circling the final answer option ("type": "circle"):
-   - Inspect the ENTIRE image height (y: 0..1000). The MCQ options (a), (b), (c), (d) are located in the LOWER HALF of the slide (y: 520 to 920), strictly below the question statement.
+   - When circling the final answer option ("type": "circle") as the teacher states the final answer:
+   - Inspect the ENTIRE image height (y: 0..1000). The MCQ options (a), (b), (c), (d) are located in the LOWER HALF of the slide (y: 520 to 920), strictly below the question statement, with x typically around 110..260 for left-aligned options.
    - NEVER place the circle in the top half (y: 0..450) where the question text lives!
-   - Set radiusX: 55-85, radiusY: 28-42 so the green oval surrounds the option letter and value cleanly.
+   - Set radiusX: 55-85, radiusY: 28-42 so the green oval surrounds the option letter and value cleanly (at the exact vertical row of the correct option).
 3. GRANULAR CONTINUOUS STEPS: Generate bite-sized steps (1 step per sentence or formula, max ~55 characters per "write" action) across the ENTIRE duration (${audioDuration}s). Never leave large dead gaps.
 4. PEDAGOGY PHASES:
    - Phase 1 (Understand Question): Highlights on given conditions and red underlines on equations.
