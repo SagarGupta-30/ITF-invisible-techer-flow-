@@ -352,7 +352,10 @@ export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = fals
 
 /**
  * Calculates current progress [0, 1] of an annotation based on currentTime
- * Natural human pen speed: caps active drawing animation to 1.5s - 3.2s
+ * Constant human pen velocity:
+ * - write: ~22 characters/second, min 0.9s, max 4.5s
+ * - diagram_motion: up to 4.2s
+ * - highlight/underline/circle/box: 1.1s - 1.6s
  */
 export function getAnnotationProgress(ann, currentTime) {
   if (!ann) return 0;
@@ -360,17 +363,24 @@ export function getAnnotationProgress(ann, currentTime) {
   const end = typeof ann.endTime === 'number' ? ann.endTime : (Number(ann.end) || (start + 2));
   if (currentTime < start) return 0;
 
-  // Natural pen speed: cap active drawing animation duration
   const totalSlot = Math.max(0.1, end - start);
-  const animDuration = Math.min(
-    totalSlot,
-    ann.type === 'write' ? 3.2 : (ann.type === 'diagram_motion' ? 4.5 : 1.5)
-  );
+  let effectiveDuration;
+
+  if (ann.type === 'write') {
+    const charCount = (ann.text || ann.title || '').length;
+    const naturalDuration = Math.min(Math.max(charCount / 22, 0.9), 4.5);
+    effectiveDuration = Math.min(Math.max(totalSlot, 0.8), naturalDuration);
+  } else if (ann.type === 'diagram_motion') {
+    effectiveDuration = Math.min(totalSlot, 4.2);
+  } else {
+    const naturalDuration = ann.type === 'box' ? 1.6 : (ann.type === 'circle' ? 1.4 : 1.2);
+    effectiveDuration = Math.min(totalSlot, naturalDuration);
+  }
 
   const elapsed = currentTime - start;
-  if (elapsed >= animDuration) return 1;
+  if (elapsed >= effectiveDuration) return 1;
 
-  const t = elapsed / animDuration;
+  const t = elapsed / effectiveDuration;
   // Natural pen stroke easing (smooth start and finish)
   return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
 }
@@ -657,32 +667,32 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
       ctx.textBaseline = 'middle';
 
       const lineCount = lines.length;
+      const totalChars = lines.reduce((acc, l) => acc + l.length, 0) || 1;
+      const charsToReveal = Math.floor(progress * totalChars);
+
       let activeTip = { x: annX, y: annY };
+      let charsCounted = 0;
 
       for (let i = 0; i < lineCount; i++) {
         const line = lines[i];
         const lineY = annY + i * lineHeight;
-        const lineW = ctx.measureText(line).width;
+        const lineChars = line.length;
 
-        const lineStartProg = i / lineCount;
-        const lineEndProg = (i + 1) / lineCount;
-
-        if (progress >= lineEndProg) {
+        if (charsToReveal >= charsCounted + lineChars) {
+          // Entire line has been written
           ctx.fillText(line, annX, lineY);
-          activeTip = { x: annX + lineW, y: lineY };
-        } else if (progress > lineStartProg) {
-          const subProg = (progress - lineStartProg) / (1 / lineCount);
-          const revealWidth = lineW * subProg + 15;
-
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(annX - 5, lineY - fontSize, revealWidth, fontSize * 2 + 10);
-          ctx.clip();
-          ctx.fillText(line, annX, lineY);
-          ctx.restore();
-
-          activeTip = { x: annX + lineW * subProg, y: lineY };
+          if (i === lineCount - 1 && charsToReveal >= totalChars) {
+            activeTip = { x: annX + ctx.measureText(line).width, y: lineY };
+          }
+        } else if (charsToReveal > charsCounted) {
+          // Currently writing this line character-by-character
+          const revealedInLine = charsToReveal - charsCounted;
+          const visibleText = line.substring(0, revealedInLine);
+          ctx.fillText(visibleText, annX, lineY);
+          const subWidth = ctx.measureText(visibleText).width;
+          activeTip = { x: annX + subWidth, y: lineY };
         }
+        charsCounted += lineChars;
       }
 
       penTip = activeTip;
@@ -1022,22 +1032,24 @@ function getAnnotationPenTip(ann, t, imageRect = null, layoutMap = null, isDefau
       return { x: x, y: y + h - (drawDist - 2 * w - h) };
     }
     case 'write': {
-      const lines = resolved.lines || [ann.text || ''];
-      const totalChars = (ann.text || '').length || 1;
+      const layout = layoutMap && layoutMap[ann.id];
+      const lines = layout?.lines || resolved.lines || [ann.text || ''];
+      const totalChars = lines.reduce((acc, l) => acc + l.length, 0) || (ann.text || '').length || 1;
       const currentChars = Math.floor(totalChars * t);
-      const fontSize = resolved.fontSize || ann.fontSize || 28;
-      const lineHeight = resolved.lineHeight || Math.round(fontSize * 1.35);
+      const fontSize = layout?.fontSize || resolved.fontSize || ann.fontSize || 28;
+      const lineHeight = layout?.lineHeight || resolved.lineHeight || Math.round(fontSize * 1.35);
 
       let charsCounted = 0;
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
-        if (currentChars <= charsCounted + line.length || i === lines.length - 1) {
+        const lineChars = line.length;
+        if (currentChars <= charsCounted + lineChars || i === lines.length - 1) {
           const charsInThisLine = Math.max(0, currentChars - charsCounted);
           const lineY = y + i * lineHeight;
           const charWidth = fontSize * 0.48;
           return { x: x + charsInThisLine * charWidth, y: lineY };
         }
-        charsCounted += line.length;
+        charsCounted += lineChars;
       }
       return { x: x + w * t, y: y };
     }

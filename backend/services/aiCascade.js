@@ -102,9 +102,9 @@ Return ONLY valid JSON matching this schema:
 /**
  * Normalizes action objects so both normalized [0-1000] and canvas native [1920x1080]
  * properties are available for the player and editor.
- * If actions are bunched into the first fraction of a long audio, proportionally spreads them.
+ * If actions are bunched into the first fraction of a long audio without Whisper, proportionally spreads them.
  */
-function normalizeActions(rawActions = [], targetDuration = null) {
+function normalizeActions(rawActions = [], targetDuration = null, isWhisperAnchored = false) {
   let actions = rawActions.map((act, index) => {
     const startTime = typeof act.start === 'number' ? act.start : (act.startTime || index * 4);
     const endTime = typeof act.end === 'number' ? act.end : (act.endTime || startTime + 4);
@@ -141,8 +141,8 @@ function normalizeActions(rawActions = [], targetDuration = null) {
     };
   });
 
-  // Smart safety check: if actions end in < 35% of targetDuration, spread them smoothly
-  if (targetDuration && targetDuration > 20 && actions.length > 0) {
+  // Only stretch timestamps if they were NOT anchored to Whisper and are severely bunched (< 35%)
+  if (!isWhisperAnchored && targetDuration && targetDuration > 20 && actions.length > 0) {
     const maxEnd = Math.max(...actions.map(a => a.end || a.endTime || 0));
     if (maxEnd > 0 && maxEnd < targetDuration * 0.35) {
       console.log(`[AI Cascade] Actions bunched into first ${maxEnd}s of ${targetDuration}s audio. Scaling timestamps across 0..${Math.round(targetDuration * 0.94)}s...`);
@@ -180,9 +180,53 @@ function getNormalizedMimeType(filePath, passedMime, fallback) {
 }
 
 /**
- * Tier 1: Gemini via @google/genai
+ * Step A: Transcribes audio with exact sub-second timestamps using Groq Whisper Large V3 Turbo
  */
-async function callGemini(modelName, imagePath, imageMimeType, audioPath, audioMimeType) {
+async function transcribeAudioWithWhisper(audioPath) {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey || apiKey.trim() === '') return null;
+
+  try {
+    const groq = new Groq({ apiKey });
+    console.log('[AI Cascade] Step A: Transcribing audio with Groq Whisper Large V3 Turbo for ground-truth speech timestamps...');
+    const transcription = await groq.audio.transcriptions.create({
+      file: fs.createReadStream(audioPath),
+      model: 'whisper-large-v3-turbo',
+      response_format: 'verbose_json',
+      timestamp_granularities: ['segment']
+    });
+
+    const segments = (transcription.segments || []).map(s => ({
+      start: Number(s.start),
+      end: Number(s.end),
+      text: (s.text || '').trim()
+    }));
+
+    const formattedTranscript = segments
+      .map(s => `[${s.start.toFixed(1)}s - ${s.end.toFixed(1)}s]: "${s.text}"`)
+      .join('\n');
+
+    const totalAudioDuration = segments.length > 0 
+      ? Math.ceil(segments[segments.length - 1].end) 
+      : null;
+
+    console.log(`[AI Cascade] Step A Complete: Extracted ${segments.length} timestamped speech segments (Total: ${totalAudioDuration}s).`);
+    return {
+      segments,
+      formattedTranscript,
+      totalAudioDuration
+    };
+  } catch (err) {
+    console.warn('[AI Cascade] Groq Whisper transcription failed, falling back to direct audio upload:', err.message);
+    return null;
+  }
+}
+
+/**
+ * Step B: Gemini Multimodal Whiteboard Choreography
+ * Combines Question Slide Image + Ground-Truth Whisper Timestamped Transcript
+ */
+async function callGemini(modelName, imagePath, imageMimeType, audioPath, audioMimeType, whisperData = null) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey.trim() === '') {
     throw new Error('GEMINI_API_KEY is not configured');
@@ -195,39 +239,61 @@ async function callGemini(modelName, imagePath, imageMimeType, audioPath, audioM
   const finalAudMime = getNormalizedMimeType(audioPath, audioMimeType, 'audio/mpeg');
 
   try {
-    console.log(`[AI Cascade] Uploading image (${finalImgMime}) and audio (${finalAudMime}) to Gemini (${modelName})...`);
+    const audioDuration = whisperData?.totalAudioDuration || getAudioDurationInSeconds(audioPath) || 55;
     
     // Upload image file
+    console.log(`[AI Cascade] Uploading image (${finalImgMime}) to Gemini (${modelName})...`);
     const imageUpload = await ai.files.upload({
       file: imagePath,
       config: { mimeType: finalImgMime }
     });
     uploadedFiles.push(imageUpload.name);
 
-    // Upload audio file
-    const audioUpload = await ai.files.upload({
-      file: audioPath,
-      config: { mimeType: finalAudMime }
-    });
-    uploadedFiles.push(audioUpload.name);
+    let promptContents = [
+      { fileData: { fileUri: imageUpload.uri, mimeType: finalImgMime } }
+    ];
+
+    if (whisperData && whisperData.formattedTranscript) {
+      console.log(`[AI Cascade] Step B: Grounding ${modelName} with ${whisperData.segments.length} exact Whisper speech segments...`);
+      const whisperPrompt = `
+GROUND-TRUTH WHISPER TIMESTAMPS:
+Below is the exact speech transcription with ground-truth segment timestamps extracted directly from the teacher's voice note.
+
+CRITICAL INSTRUCTIONS:
+1. LOCK TIMESTAMPS: Every action's "start" and "end" timestamp MUST directly match the Whisper segment timestamps below where the teacher introduces or speaks that point!
+2. GRANULAR CONTINUOUS STEPS: Generate bite-sized steps (1 step per sentence or mathematical clause, max ~55 characters per "write" action) across the ENTIRE duration (${audioDuration}s). Never create large dead-time gaps where nothing is written.
+3. PEDAGOGY PHASES:
+   - Phase 1 (Understand Question): Highlights on given problem conditions and red underlines on question equations.
+   - Phase 2 (Diagram): 1D motion diagram right when the teacher describes the physical motion.
+   - Phase 3 (Derivation & Answer): Step-by-step calculus equations, final answer box, and option circle.
+4. "totalDuration" MUST be ${audioDuration}.
+
+EXACT WHISPER TRANSCRIPTION WITH SUB-SECOND TIMESTAMPS:
+${whisperData.formattedTranscript}
+`;
+      promptContents.push(whisperPrompt);
+      promptContents.push(PEDAGOGY_SYSTEM_PROMPT);
+    } else {
+      console.log(`[AI Cascade] Whisper unavailable. Uploading audio (${finalAudMime}) directly to Gemini (${modelName})...`);
+      const audioUpload = await ai.files.upload({
+        file: audioPath,
+        config: { mimeType: finalAudMime }
+      });
+      uploadedFiles.push(audioUpload.name);
+
+      const durationPrompt = `\nIMPORTANT AUDIO DURATION: The audio recording duration is ${audioDuration} seconds. Distribute actions across the entire duration up to ${Math.round(audioDuration * 0.95)}s.\nSet "totalDuration": ${audioDuration}.\n`;
+      promptContents.push({ fileData: { fileUri: audioUpload.uri, mimeType: finalAudMime } });
+      promptContents.push(durationPrompt);
+      promptContents.push(PEDAGOGY_SYSTEM_PROMPT);
+    }
 
     console.log(`[AI Cascade] Generating content with model: ${modelName}...`);
-    const audioDuration = getAudioDurationInSeconds(audioPath);
-    const durationPrompt = audioDuration
-      ? `\nIMPORTANT AUDIO DURATION: The audio recording duration is exactly ${audioDuration} seconds (${Math.floor(audioDuration / 60)}m ${audioDuration % 60}s). The actions timeline MUST be distributed across the ENTIRE ${audioDuration} seconds from 0s up to approximately ${Math.round(audioDuration * 0.95)}s. Do NOT bunch actions into the first few seconds!\nSet "totalDuration": ${audioDuration}.\n`
-      : `\nIMPORTANT TIMELINE RULE: Timestamps (start, end) MUST span the entire spoken explanation from 0s to the final second of the audio—never bunching all actions into the first 15 seconds!\n`;
-
     const response = await ai.models.generateContent({
       model: modelName,
-      contents: [
-        { fileData: { fileUri: imageUpload.uri, mimeType: finalImgMime } },
-        { fileData: { fileUri: audioUpload.uri, mimeType: finalAudMime } },
-        durationPrompt,
-        PEDAGOGY_SYSTEM_PROMPT
-      ],
+      contents: promptContents,
       config: {
         responseMimeType: "application/json",
-        temperature: 0.2
+        temperature: 0.15
       }
     });
 
@@ -240,7 +306,7 @@ async function callGemini(modelName, imagePath, imageMimeType, audioPath, audioM
       title: parsed.title || 'SmartBoard Lesson',
       topic: parsed.topic || 'Physics Whiteboard',
       totalDuration: targetDuration,
-      actions: normalizeActions(parsed.actions || [], targetDuration)
+      actions: normalizeActions(parsed.actions || [], targetDuration, !!whisperData)
     };
   } finally {
     // Clean up uploaded files in Gemini storage
@@ -255,7 +321,7 @@ async function callGemini(modelName, imagePath, imageMimeType, audioPath, audioM
 /**
  * Tier 3: Groq Cascade (Whisper Large V3 Turbo + LLaMA Vision)
  */
-async function callGroq(imagePath, audioPath) {
+async function callGroq(imagePath, audioPath, whisperData = null) {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey || apiKey.trim() === '') {
     throw new Error('GROQ_API_KEY is not configured');
@@ -263,36 +329,41 @@ async function callGroq(imagePath, audioPath) {
 
   const groq = new Groq({ apiKey });
 
-  console.log('[AI Cascade] Transcribing audio with Groq Whisper Large V3 Turbo...');
-  // Step 1: Transcribe audio with timestamps
-  const transcription = await groq.audio.transcriptions.create({
-    file: fs.createReadStream(audioPath),
-    model: 'whisper-large-v3-turbo',
-    response_format: 'verbose_json',
-    timestamp_granularities: ['segment']
-  });
+  let transcriptSegments = whisperData?.segments;
+  let totalAudioDuration = whisperData?.totalAudioDuration;
 
-  const transcriptSegments = (transcription.segments || []).map(s => ({
-    start: s.start,
-    end: s.end,
-    text: s.text
-  }));
+  if (!transcriptSegments || transcriptSegments.length === 0) {
+    console.log('[AI Cascade] Transcribing audio with Groq Whisper Large V3 Turbo...');
+    const transcription = await groq.audio.transcriptions.create({
+      file: fs.createReadStream(audioPath),
+      model: 'whisper-large-v3-turbo',
+      response_format: 'verbose_json',
+      timestamp_granularities: ['segment']
+    });
 
-  console.log(`[AI Cascade] Transcribed ${transcriptSegments.length} segments. Calling LLaMA Vision...`);
+    transcriptSegments = (transcription.segments || []).map(s => ({
+      start: Number(s.start),
+      end: Number(s.end),
+      text: (s.text || '').trim()
+    }));
+    totalAudioDuration = transcriptSegments.length > 0 
+      ? Math.ceil(transcriptSegments[transcriptSegments.length - 1].end) 
+      : null;
+  }
 
-  // Step 2: Read image as base64 data URL
-  const imgBuffer = await fs.promises.readFile(imagePath);
-  const ext = path.extname(imagePath).slice(1) || 'png';
-  const imgBase64 = `data:image/${ext};base64,${imgBuffer.toString('base64')}`;
+  console.log(`[AI Cascade] Step B (Groq): Feeding ${transcriptSegments.length} timestamped speech segments to LLaMA 3.3 70B...`);
 
   const promptWithTranscription = `
 ${PEDAGOGY_SYSTEM_PROMPT}
 
-HERE IS THE EXACT AUDIO TRANSCRIPTION WITH SPOKEN TIMESTAMPS:
+GROUND-TRUTH WHISPER TIMESTAMPS:
+Below is the exact speech transcription with ground-truth segment timestamps:
 ${JSON.stringify(transcriptSegments, null, 2)}
+
+LOCK TIMESTAMPS:
+Every action's "start" and "end" timestamp MUST match the spoken segments above.
 `;
 
-  // Try LLaMA 3.3 70B Versatile on Groq with timestamped transcription
   let chatCompletion;
   try {
     chatCompletion = await groq.chat.completions.create({
@@ -318,12 +389,12 @@ ${JSON.stringify(transcriptSegments, null, 2)}
   const rawJson = chatCompletion.choices?.[0]?.message?.content;
   const parsed = JSON.parse(rawJson);
 
-  const targetDuration = parsed.totalDuration || transcriptSegments[transcriptSegments.length - 1]?.end || 55;
+  const targetDuration = parsed.totalDuration || totalAudioDuration || 55;
   return {
     title: parsed.title || 'SmartBoard Lesson',
     topic: parsed.topic || 'Physics Problem',
     totalDuration: targetDuration,
-    actions: normalizeActions(parsed.actions || [], targetDuration)
+    actions: normalizeActions(parsed.actions || [], targetDuration, true)
   };
 }
 
@@ -499,16 +570,23 @@ function getOfflineFailsafe(imagePath, audioPath = null) {
  * Tries Tier 1 (gemini-2.5-flash) -> Tier 2 (gemini-2.5-flash-lite) -> Tier 3 (Groq Whisper+LLaMA) -> Tier 4 (Offline)
  */
 export async function generateTeacherFlow({ imagePath, imageMimeType, audioPath, audioMimeType }) {
+  // Step A: Extract exact speech transcription & timestamps via Whisper if available
+  let whisperData = null;
+  if (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.trim() !== '') {
+    whisperData = await transcribeAudioWithWhisper(audioPath);
+  }
+
   // -------------------------------------------------------------
   // TIER 1: Gemini 2.5 Flash (Primary Multimodal)
   // -------------------------------------------------------------
   if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim() !== '') {
     try {
-      console.log('[AI Cascade] Attempting Tier 1: gemini-2.5-flash...');
-      const result = await callGemini('gemini-2.5-flash', imagePath, imageMimeType, audioPath, audioMimeType);
+      console.log(`[AI Cascade] Attempting Tier 1: gemini-2.5-flash ${whisperData ? '(Whisper-Anchored)' : ''}...`);
+      const result = await callGemini('gemini-2.5-flash', imagePath, imageMimeType, audioPath, audioMimeType, whisperData);
       return {
         ...result,
-        source: 'gemini-2.5-flash'
+        source: whisperData ? 'gemini-2.5-flash-whisper' : 'gemini-2.5-flash',
+        isWhisperAnchored: !!whisperData
       };
     } catch (tier1Err) {
       console.warn('[AI Cascade] Tier 1 (gemini-2.5-flash) failed:', tier1Err.message);
@@ -517,11 +595,12 @@ export async function generateTeacherFlow({ imagePath, imageMimeType, audioPath,
       // TIER 2: Gemini 2.5 Flash Lite (Separate Quota Fallback)
       // -----------------------------------------------------------
       try {
-        console.log('[AI Cascade] Attempting Tier 2: gemini-2.5-flash-lite...');
-        const result = await callGemini('gemini-2.5-flash-lite', imagePath, imageMimeType, audioPath, audioMimeType);
+        console.log(`[AI Cascade] Attempting Tier 2: gemini-2.5-flash-lite ${whisperData ? '(Whisper-Anchored)' : ''}...`);
+        const result = await callGemini('gemini-2.5-flash-lite', imagePath, imageMimeType, audioPath, audioMimeType, whisperData);
         return {
           ...result,
-          source: 'gemini-2.5-flash-lite'
+          source: whisperData ? 'gemini-2.5-flash-lite-whisper' : 'gemini-2.5-flash-lite',
+          isWhisperAnchored: !!whisperData
         };
       } catch (tier2Err) {
         console.warn('[AI Cascade] Tier 2 (gemini-2.5-flash-lite) failed:', tier2Err.message);
@@ -530,15 +609,16 @@ export async function generateTeacherFlow({ imagePath, imageMimeType, audioPath,
   }
 
   // -------------------------------------------------------------
-  // TIER 3: Groq Free Backup (Whisper Large V3 Turbo + LLaMA Vision)
+  // TIER 3: Groq Free Backup (Whisper Large V3 Turbo + LLaMA)
   // -------------------------------------------------------------
   if (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.trim() !== '') {
     try {
       console.log('[AI Cascade] Attempting Tier 3: Groq (Whisper + LLaMA)...');
-      const result = await callGroq(imagePath, audioPath);
+      const result = await callGroq(imagePath, audioPath, whisperData);
       return {
         ...result,
-        source: 'groq-whisper-llama-fallback'
+        source: 'groq-whisper-llama-fallback',
+        isWhisperAnchored: true
       };
     } catch (tier3Err) {
       console.warn('[AI Cascade] Tier 3 (Groq) failed:', tier3Err.message);
@@ -552,6 +632,7 @@ export async function generateTeacherFlow({ imagePath, imageMimeType, audioPath,
   const result = getOfflineFailsafe(imagePath, audioPath);
   return {
     ...result,
-    source: 'offline-fallback'
+    source: 'offline-fallback',
+    isWhisperAnchored: false
   };
 }

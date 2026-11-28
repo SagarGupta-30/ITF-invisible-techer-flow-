@@ -100,7 +100,9 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
     // Smart safety check: if real audioDuration is known (e.g., 406s for a 06:46 recording),
     // and highest end timestamp in actions is less than 35% of audioDuration,
     // proportionally scale start and end across 0 to audioDuration * 0.94!
-    if (effectiveAudioDur && effectiveAudioDur > 10 && actions.length > 0) {
+    // BUT strictly bypass scaling if timestamps are already anchored to Whisper speech segments.
+    const isWhisperAnchored = raw?.isWhisperAnchored || (typeof raw?.source === 'string' && raw.source.includes('whisper'));
+    if (!isWhisperAnchored && effectiveAudioDur && effectiveAudioDur > 10 && actions.length > 0) {
       const maxEnd = Math.max(...actions.map(a => a.end || a.endTime || 0));
       if (maxEnd > 0 && maxEnd < effectiveAudioDur * 0.35) {
         console.log(`[normalizeLesson] Timestamps bunched to first ${maxEnd}s of a ${effectiveAudioDur}s audio. Scaling timestamps across 0..${Math.round(effectiveAudioDur * 0.94)}s...`);
@@ -133,6 +135,8 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
       topic,
       imageUrl,
       audioUrl,
+      source: raw?.source || 'ai-cascade',
+      isWhisperAnchored: !!isWhisperAnchored,
       actions,
       annotations: actions,
       duration,
