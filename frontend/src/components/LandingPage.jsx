@@ -38,16 +38,29 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
     const title = raw?.title || (uploadedSlideFile ? uploadedSlideFile.name.replace(/\.[^/.]+$/, "") : "Custom AI Lesson");
     const topic = raw?.topic || "Whiteboard Lesson";
 
-    // 1. Always prefer local Blob URL for active session uploads to avoid 404s on ephemeral cloud hosts (e.g. Render restarts)
-    let imageUrl = uploadedSlideFile ? URL.createObjectURL(uploadedSlideFile) : raw?.imageUrl;
-    if (imageUrl && !imageUrl.startsWith('http') && !imageUrl.startsWith('blob:')) {
-      imageUrl = `${API_BASE_URL}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`;
+    // 1. Instant Local Blob URL + data: URL Support
+    // Whenever slideFile is provided by the user in the upload form, ALWAYS use URL.createObjectURL(slideFile) directly
+    // (do NOT overwrite it with raw.imageUrl from Render!)
+    // Otherwise, fallback to raw.imageDataUrl (base64 from MongoDB) or raw.imageUrl
+    let imageUrl = '';
+    if (uploadedSlideFile) {
+      imageUrl = URL.createObjectURL(uploadedSlideFile);
+    } else if (raw?.imageDataUrl && raw.imageDataUrl.startsWith('data:')) {
+      imageUrl = raw.imageDataUrl;
+    } else if (raw?.imageUrl) {
+      imageUrl = (raw.imageUrl.startsWith('http') || raw.imageUrl.startsWith('blob:') || raw.imageUrl.startsWith('data:'))
+        ? raw.imageUrl
+        : `${API_BASE_URL}${raw.imageUrl.startsWith('/') ? '' : '/'}${raw.imageUrl}`;
     }
 
     // 2. Always prefer local Blob URL for active session audio
-    let audioUrl = uploadedAudioFile ? URL.createObjectURL(uploadedAudioFile) : raw?.audioUrl;
-    if (audioUrl && !audioUrl.startsWith('http') && !audioUrl.startsWith('blob:')) {
-      audioUrl = `${API_BASE_URL}${audioUrl.startsWith('/') ? '' : '/'}${audioUrl}`;
+    let audioUrl = '';
+    if (uploadedAudioFile) {
+      audioUrl = URL.createObjectURL(uploadedAudioFile);
+    } else if (raw?.audioUrl) {
+      audioUrl = (raw.audioUrl.startsWith('http') || raw.audioUrl.startsWith('blob:'))
+        ? raw.audioUrl
+        : `${API_BASE_URL}${raw.audioUrl.startsWith('/') ? '' : '/'}${raw.audioUrl}`;
     }
 
     // Extract raw action array (handling actions, timeline, annotations)
@@ -131,6 +144,7 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
       topic,
       imageUrl,
       audioUrl,
+      imageDataUrl: raw?.imageDataUrl || (imageUrl.startsWith('data:') ? imageUrl : ''),
       source: raw?.source || 'ai-cascade',
       isWhisperAnchored: !!isWhisperAnchored,
       actions,

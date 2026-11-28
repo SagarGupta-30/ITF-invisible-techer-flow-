@@ -23,6 +23,10 @@ const lessonSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  imageDataUrl: {
+    type: String,
+    default: ""
+  },
   source: {
     type: String,
     default: "mock-backend-core"

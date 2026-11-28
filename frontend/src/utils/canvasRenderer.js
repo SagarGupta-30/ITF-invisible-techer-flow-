@@ -226,19 +226,57 @@ export function resolveAnnotationCoords(ann, imageRect = null, layoutMap = null,
       ? ann.heightNorm 
       : (ann.height <= 1000 ? ann.height : (ann.height / CANVAS_HEIGHT) * 1000);
 
-    const x = Math.round(imageRect.x + (normX / 1000) * imageRect.width);
-    const y = Math.round(imageRect.y + (normY / 1000) * imageRect.height);
-    const width = Math.max(12, Math.round((normW / 1000) * imageRect.width));
-    const height = Math.max(10, Math.round((normH / 1000) * imageRect.height));
+    let x = Math.round(imageRect.x + (normX / 1000) * imageRect.width);
+    let y = Math.round(imageRect.y + (normY / 1000) * imageRect.height);
+    let width = Math.max(12, Math.round((normW / 1000) * imageRect.width));
+    let height = Math.max(10, Math.round((normH / 1000) * imageRect.height));
+
+    // STRICT BOUNDARY CLAMPING:
+    // Left-side annotations (highlights, underlines, circles) MUST NEVER cross into the right solution area
+    // Clamp x and width strictly within imageRect and never exceed center divider (945px)!
+    const maxRight = Math.min(imageRect.x + imageRect.width, 945);
+    const maxBottom = imageRect.y + imageRect.height;
+
+    if (x < imageRect.x) {
+      width = Math.max(12, width - (imageRect.x - x));
+      x = imageRect.x;
+    }
+    if (x >= maxRight - 12) {
+      x = maxRight - 12;
+      width = 12;
+    } else if (x + width > maxRight) {
+      width = Math.max(12, maxRight - x);
+    }
+
+    if (y < imageRect.y) {
+      height = Math.max(10, height - (imageRect.y - y));
+      y = imageRect.y;
+    }
+    if (y + height > maxBottom) {
+      height = Math.max(10, maxBottom - y);
+    }
 
     const rawRadX = ann.radiusX ? Math.round((ann.radiusX / 1000) * imageRect.width) : Math.round(width / 2);
     const rawRadY = ann.radiusY ? Math.round((ann.radiusY / 1000) * imageRect.height) : Math.round(height / 2);
-    const radiusX = Math.max(40, rawRadX);
-    const radiusY = Math.max(16, rawRadY);
+    let radiusX = Math.max(40, rawRadX);
+    let radiusY = Math.max(16, rawRadY);
+
+    let centerX = ann.type === 'circle' && !ann.radiusX ? Math.round(x + radiusX) : x;
+    let centerY = ann.type === 'circle' && !ann.radiusY ? Math.round(y + radiusY) : y;
+
+    // Ensure circle doesn't bleed across center divider
+    if (ann.type === 'circle') {
+      if (centerX + radiusX > maxRight) {
+        centerX = maxRight - radiusX;
+      }
+      if (centerX - radiusX < imageRect.x) {
+        centerX = imageRect.x + radiusX;
+      }
+    }
 
     return {
-      x: ann.type === 'circle' && !ann.radiusX ? Math.round(x + radiusX) : x,
-      y: ann.type === 'circle' && !ann.radiusY ? Math.round(y + radiusY) : y,
+      x: centerX,
+      y: centerY,
       width,
       height,
       radiusX,

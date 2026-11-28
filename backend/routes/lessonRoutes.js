@@ -195,6 +195,12 @@ router.post('/generate', uploadLessonFiles, async (req, res, next) => {
     const imageUrl = `${baseUrl}/uploads/${imageFile.filename}`;
     const audioUrl = `${baseUrl}/uploads/${audioFile.filename}`;
 
+    // Base64 fallback for Render restarts & ephemeral disks (< 2MB)
+    let imageDataUrl = "";
+    if (imageBuffer.length < 2 * 1024 * 1024) {
+      imageDataUrl = `data:${imageFile.mimetype || 'image/png'};base64,${imageBuffer.toString('base64')}`;
+    }
+
     // Step 2: Layer 1 Cache Lookup (MongoDB or in-memory)
     let cachedLesson = null;
     if (isDbConnected()) {
@@ -210,6 +216,9 @@ router.post('/generate', uploadLessonFiles, async (req, res, next) => {
       // Update cached paths with newly uploaded files so links always point to live files on disk
       cachedLesson.imageUrl = imageUrl;
       cachedLesson.audioUrl = audioUrl;
+      if (imageDataUrl) {
+        cachedLesson.imageDataUrl = imageDataUrl;
+      }
 
       if (isDbConnected() && typeof cachedLesson.save === 'function') {
         await cachedLesson.save().catch(err => {
@@ -219,6 +228,7 @@ router.post('/generate', uploadLessonFiles, async (req, res, next) => {
       inMemoryCache.set(contentHash, cachedLesson);
 
       const lessonObj = cachedLesson.toObject ? cachedLesson.toObject() : cachedLesson;
+      const finalImageDataUrl = lessonObj.imageDataUrl || imageDataUrl || "";
 
       return res.status(200).json({
         success: true,
@@ -229,13 +239,15 @@ router.post('/generate', uploadLessonFiles, async (req, res, next) => {
         topic: lessonObj.topic,
         imageUrl,
         audioUrl,
+        imageDataUrl: finalImageDataUrl,
         totalDuration: lessonObj.totalDuration || 55,
         actions: lessonObj.actions,
         annotations: lessonObj.actions,
         lesson: {
           ...lessonObj,
           imageUrl,
-          audioUrl
+          audioUrl,
+          imageDataUrl: finalImageDataUrl
         }
       });
     }
@@ -256,6 +268,7 @@ router.post('/generate', uploadLessonFiles, async (req, res, next) => {
       topic: generatedFlow.topic || (imageFile.originalname ? path.parse(imageFile.originalname).name : "Custom Question"),
       imageUrl,
       audioUrl,
+      imageDataUrl,
       source: generatedFlow.source || "mock-backend-core",
       totalDuration: generatedFlow.totalDuration || 55,
       actions: generatedFlow.actions || [],
@@ -284,6 +297,7 @@ router.post('/generate', uploadLessonFiles, async (req, res, next) => {
       topic: resObj.topic,
       imageUrl: resObj.imageUrl,
       audioUrl: resObj.audioUrl,
+      imageDataUrl: resObj.imageDataUrl || imageDataUrl || "",
       totalDuration: resObj.totalDuration,
       actions: resObj.actions,
       annotations: resObj.actions,

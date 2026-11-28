@@ -46,25 +46,37 @@ export default function SmartCanvas({
     return { x: drawX, y: drawY, width: drawW, height: drawH };
   }, []);
 
-  // Load custom user image if present (with crossOrigin='anonymous' to prevent tainted canvas)
+  // Load custom user image if present (with crossOrigin='anonymous' ONLY for http(s) URLs)
   useEffect(() => {
-    const targetUrl = backgroundImage || (!lesson?.isDefaultDemo ? lesson?.imageUrl : null);
+    const targetUrl = backgroundImage || (!lesson?.isDefaultDemo ? (lesson?.imageUrl || lesson?.imageDataUrl) : null);
 
     if (targetUrl) {
       const img = new Image();
-      img.crossOrigin = 'anonymous'; // Essential: prevents canvas tainting during video export!
+      // Only set crossOrigin='anonymous' when targetUrl starts with http/https
+      // NEVER set crossOrigin on blob: or data: URLs to avoid silent load failures in browsers!
+      if (typeof targetUrl === 'string' && (targetUrl.startsWith('http://') || targetUrl.startsWith('https://'))) {
+        img.crossOrigin = 'anonymous';
+      }
       img.onload = () => {
         setLoadedBgImage(img);
       };
       img.onerror = (e) => {
-        console.warn('Could not load custom background image, falling back to default slide:', e);
-        setLoadedBgImage(null);
+        console.error('Slide image failed to load:', targetUrl, e);
+        if (lesson?.imageDataUrl && targetUrl !== lesson.imageDataUrl) {
+          console.log('[SmartCanvas] Falling back to MongoDB base64 imageDataUrl...');
+          const fallbackImg = new Image();
+          fallbackImg.onload = () => setLoadedBgImage(fallbackImg);
+          fallbackImg.onerror = () => setLoadedBgImage(null);
+          fallbackImg.src = lesson.imageDataUrl;
+        } else {
+          setLoadedBgImage(null);
+        }
       };
       img.src = targetUrl;
     } else {
       setLoadedBgImage(null);
     }
-  }, [backgroundImage, lesson?.imageUrl, lesson?.isDefaultDemo]);
+  }, [backgroundImage, lesson?.imageUrl, lesson?.imageDataUrl, lesson?.isDefaultDemo]);
 
   // Convert client mouse coordinates to 1920x1080 canvas coordinates
   const getCanvasCoordinates = useCallback((e) => {
