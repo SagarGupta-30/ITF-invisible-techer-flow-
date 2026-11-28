@@ -284,6 +284,20 @@ export default function OutputStudio({
     });
   };
 
+  // Visual selection & click-to-preview auto-seek
+  const handleSelectStep = (stepId) => {
+    setSelectedAnnotationId(stepId);
+    if (!stepId) return;
+    const currentAnnotations = lesson?.annotations || lesson?.actions || [];
+    const step = currentAnnotations.find(a => a.id === stepId);
+    if (step) {
+      const start = typeof step.startTime === 'number' ? step.startTime : (Number(step.start) || 0);
+      const end = typeof step.endTime === 'number' ? step.endTime : (Number(step.end) || (start + 2));
+      const previewTime = Math.min(start + 1.2, end);
+      seekTime(previewTime);
+    }
+  };
+
   const handleUpdateAnnotation = (id, updates) => {
     setLesson((prev) => {
       const currentAnnotations = prev?.annotations || prev?.actions || [];
@@ -317,13 +331,14 @@ export default function OutputStudio({
 
   const handleAddAnnotation = (type) => {
     const newId = `step-${Date.now()}`;
+    const currSec = Math.round(currentTime * 10) / 10;
     let newAnn = {
       id: newId,
       type,
-      start: Math.round(currentTime * 10) / 10,
-      startTime: Math.round(currentTime * 10) / 10,
-      end: Math.round((currentTime + 4) * 10) / 10,
-      endTime: Math.round((currentTime + 4) * 10) / 10,
+      start: currSec,
+      startTime: currSec,
+      end: Math.round((currSec + 3.5) * 10) / 10,
+      endTime: Math.round((currSec + 3.5) * 10) / 10,
     };
 
     if (type === 'diagram_motion') {
@@ -334,9 +349,9 @@ export default function OutputStudio({
         x: 1050,
         y: 270,
         width: 630,
-        startLabel: 't = 0, v = 0 (Rest)',
-        endLabel: 't = ?, v = 0 (Stops again)',
-        motionLabel: 'Forward Motion s(t) ──▶',
+        startLabel: 'Initial State',
+        endLabel: 'Final State',
+        motionLabel: 'Motion: s(t) ──▶',
         trackColor: '#64748B',
         particleColor: '#0284C7',
         arrowColor: '#D97706'
@@ -345,7 +360,7 @@ export default function OutputStudio({
       newAnn = {
         ...newAnn,
         phase: 3,
-        title: 'Box Answer',
+        title: 'Final Answer Box',
         x: 1035,
         y: 642,
         width: 250,
@@ -357,11 +372,11 @@ export default function OutputStudio({
       newAnn = {
         ...newAnn,
         phase: 3,
-        title: 'New Equation Step',
-        text: 'Step: write formula here',
+        title: 'Derivation Step',
+        text: 'New Equation / Note',
         x: 1040,
         y: 500,
-        fontSize: 32,
+        fontSize: 26,
         fontWeight: '700',
         fontFamily: 'Kalam',
         color: '#1E3A8A'
@@ -370,18 +385,18 @@ export default function OutputStudio({
       newAnn = {
         ...newAnn,
         phase: 1,
-        title: 'New Highlight',
+        title: 'Question Highlight',
         x: 200,
         y: 350,
         width: 300,
         height: 40,
-        color: 'rgba(253, 224, 71, 0.45)'
+        color: 'rgba(250, 204, 21, 0.38)'
       };
     } else if (type === 'underline') {
       newAnn = {
         ...newAnn,
         phase: 1,
-        title: 'New Underline',
+        title: 'Formula Underline',
         x: 200,
         y: 400,
         width: 300,
@@ -392,11 +407,13 @@ export default function OutputStudio({
       newAnn = {
         ...newAnn,
         phase: 3,
-        title: 'New Circle',
-        x: 535,
-        y: 597,
-        radiusX: 88,
-        radiusY: 42,
+        title: 'Circle Option',
+        x: 300,
+        y: 600,
+        xNorm: 300,
+        yNorm: 600,
+        radiusX: 70,
+        radiusY: 35,
         color: '#16A34A',
         lineWidth: 4.5
       };
@@ -410,7 +427,7 @@ export default function OutputStudio({
         actions: [...currentAnnotations, newAnn]
       };
     });
-    setSelectedAnnotationId(newId);
+    handleSelectStep(newId);
   };
 
   // Video Export Execution
@@ -524,7 +541,7 @@ export default function OutputStudio({
           currentTime={currentTime}
           isEditMode={isEditMode}
           selectedAnnotationId={selectedAnnotationId}
-          onSelectAnnotation={setSelectedAnnotationId}
+          onSelectAnnotation={handleSelectStep}
           onUpdateAnnotationCoordinates={handleUpdateAnnotationCoordinates}
           backgroundImage={slidePreview}
         />
@@ -555,7 +572,7 @@ export default function OutputStudio({
         annotations={lessonAnnotations}
         currentTime={currentTime}
         selectedAnnotationId={selectedAnnotationId}
-        onSelectAnnotation={setSelectedAnnotationId}
+        onSelectAnnotation={handleSelectStep}
         onUpdateAnnotation={handleUpdateAnnotation}
         onDeleteAnnotation={handleDeleteAnnotation}
         onAddAnnotation={handleAddAnnotation}
