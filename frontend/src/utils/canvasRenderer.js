@@ -231,8 +231,10 @@ export function resolveAnnotationCoords(ann, imageRect = null, layoutMap = null,
     const width = Math.max(12, Math.round((normW / 1000) * imageRect.width));
     const height = Math.max(10, Math.round((normH / 1000) * imageRect.height));
 
-    const radiusX = ann.radiusX ? Math.round((ann.radiusX / 1000) * imageRect.width) : Math.round(width / 2);
-    const radiusY = ann.radiusY ? Math.round((ann.radiusY / 1000) * imageRect.height) : Math.round(height / 2);
+    const rawRadX = ann.radiusX ? Math.round((ann.radiusX / 1000) * imageRect.width) : Math.round(width / 2);
+    const rawRadY = ann.radiusY ? Math.round((ann.radiusY / 1000) * imageRect.height) : Math.round(height / 2);
+    const radiusX = Math.max(40, rawRadX);
+    const radiusY = Math.max(16, rawRadY);
 
     return {
       x: ann.type === 'circle' && !ann.radiusX ? Math.round(x + radiusX) : x,
@@ -261,13 +263,20 @@ export function resolveAnnotationCoords(ann, imageRect = null, layoutMap = null,
     width = Math.min(680, Math.max(400, width));
   }
 
+  let radiusX = ann.radiusX || (ann.type === 'circle' ? Math.max(40, Math.round(width / 2)) : 85);
+  let radiusY = ann.radiusY || (ann.type === 'circle' ? Math.max(16, Math.round(height / 2)) : 42);
+  if (ann.type === 'circle') {
+    radiusX = Math.max(40, radiusX);
+    radiusY = Math.max(16, radiusY);
+  }
+
   return {
     x,
     y,
     width,
     height,
-    radiusX: ann.radiusX,
-    radiusY: ann.radiusY
+    radiusX,
+    radiusY
   };
 }
 
@@ -685,14 +694,17 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
       ctx.lineWidth = ann.lineWidth || 4.5;
       ctx.lineCap = 'round';
 
+      const radiusX = Math.max(40, resolved.radiusX || 85);
+      const radiusY = Math.max(16, resolved.radiusY || 42);
+
       const currentAngle = progress * Math.PI * 2;
       ctx.beginPath();
       ctx.ellipse(
         resolved.x,
         resolved.y,
-        resolved.radiusX || 85,
-        resolved.radiusY || 42,
-        -0.05,
+        radiusX,
+        radiusY,
+        0, // Clean upright horizontal oval: strictly 0 rotation
         0,
         currentAngle
       );
@@ -701,8 +713,8 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
       const cos = Math.cos(currentAngle);
       const sin = Math.sin(currentAngle);
       penTip = {
-        x: resolved.x + (resolved.radiusX || 85) * cos,
-        y: resolved.y + (resolved.radiusY || 42) * sin
+        x: resolved.x + radiusX * cos,
+        y: resolved.y + radiusY * sin
       };
       break;
     }
@@ -796,10 +808,12 @@ function drawSelectionBox(ctx, ann, resolved = null) {
     h = (ann.fontSize || 32) * 1.5;
     y -= h / 2;
   } else if (ann.type === 'circle') {
-    w = (r.radiusX || 85) * 2;
-    h = (r.radiusY || 42) * 2;
-    x -= r.radiusX || 85;
-    y -= r.radiusY || 42;
+    const rx = Math.max(40, r.radiusX || 85);
+    const ry = Math.max(16, r.radiusY || 42);
+    w = rx * 2;
+    h = ry * 2;
+    x -= rx;
+    y -= ry;
   } else if (ann.type === 'arrow') {
     x = Math.min(ann.fromX || x, ann.toX || x + w) - 10;
     y = Math.min(ann.fromY || y, ann.toY || y + h) - 10;
@@ -1028,8 +1042,8 @@ function getAnnotationPenTip(ann, t, imageRect = null, layoutMap = null, isDefau
       return { x: x + w * t, y: y };
     }
     case 'circle': {
-      const rx = resolved.radiusX || 85;
-      const ry = resolved.radiusY || 42;
+      const rx = Math.max(40, resolved.radiusX || 85);
+      const ry = Math.max(16, resolved.radiusY || 42);
       const angle = t * Math.PI * 2;
       return {
         x: x + rx * Math.cos(angle),

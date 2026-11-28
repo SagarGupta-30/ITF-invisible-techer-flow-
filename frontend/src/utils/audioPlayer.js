@@ -12,6 +12,7 @@ export class TeacherAudioEngine {
     this.playbackRate = 1.0;
     this.volume = 1.0;
     this.onTimeUpdate = options.onTimeUpdate || (() => {});
+    this.onLoadedMetadata = options.onLoadedMetadata || (() => {});
     this.onEnded = options.onEnded || (() => {});
     this.onError = options.onError || (() => {});
     this.isPlaying = false;
@@ -60,6 +61,13 @@ export class TeacherAudioEngine {
     audio.src = url;
     audio.playbackRate = this.playbackRate;
     audio.volume = this.volume;
+
+    audio.addEventListener('loadedmetadata', () => {
+      this.hasAudio = true;
+      if (audio.duration && !isNaN(audio.duration) && audio.duration > 0) {
+        this.onLoadedMetadata(audio.duration);
+      }
+    });
 
     audio.addEventListener('canplaythrough', () => {
       this.hasAudio = true;

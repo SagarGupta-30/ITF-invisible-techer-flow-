@@ -75,6 +75,43 @@ export default function OutputStudio({
         // Sync time with audio element
         setCurrentTime(time);
       },
+      onLoadedMetadata: (dur) => {
+        if (dur && !isNaN(dur) && dur > 10) {
+          setLesson((prev) => {
+            const currentActions = prev?.annotations || prev?.actions || [];
+            const maxEnd = currentActions.length > 0 ? Math.max(...currentActions.map(a => a.end || a.endTime || 0)) : 0;
+            // Scale if bunched in < 35% of total audio duration
+            if (maxEnd > 0 && maxEnd < dur * 0.35) {
+              console.log(`[OutputStudio] Timestamps bunched (${maxEnd}s vs ${dur}s). Scaling across 0..${Math.round(dur * 0.94)}s...`);
+              const scale = (dur * 0.94) / maxEnd;
+              const scaled = currentActions.map(a => {
+                const s = Math.round((a.start || a.startTime || 0) * scale * 10) / 10;
+                const e = Math.round((a.end || a.endTime || (s + 2.5)) * scale * 10) / 10;
+                return {
+                  ...a,
+                  start: s,
+                  startTime: s,
+                  end: e,
+                  endTime: e,
+                  phase: s < dur * 0.25 ? 1 : (s < dur * 0.45 ? 2 : 3)
+                };
+              });
+              return {
+                ...prev,
+                duration: Math.round(dur),
+                totalDuration: Math.round(dur),
+                actions: scaled,
+                annotations: scaled
+              };
+            }
+            return {
+              ...prev,
+              duration: Math.max(prev?.duration || 0, Math.round(dur)),
+              totalDuration: Math.max(prev?.totalDuration || 0, Math.round(dur))
+            };
+          });
+        }
+      },
       onEnded: () => {
         setIsPlaying(false);
       },

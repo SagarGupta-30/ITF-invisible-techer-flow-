@@ -23,6 +23,7 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
   const [slidePreview, setSlidePreview] = useState(null);
   const [audioFile, setAudioFile] = useState(null);
   const [audioPreviewUrl, setAudioPreviewUrl] = useState(null);
+  const [audioDuration, setAudioDuration] = useState(null);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationStep, setGenerationStep] = useState(0);
@@ -33,7 +34,7 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
   const audioInputRef = useRef(null);
 
   // Helper to normalize any backend payload into a strictly typed, crash-proof lesson object
-  const normalizeLesson = (raw, uploadedSlideFile, uploadedAudioFile) => {
+  const normalizeLesson = (raw, uploadedSlideFile, uploadedAudioFile, targetAudioDuration = null) => {
     const title = raw?.title || (uploadedSlideFile ? uploadedSlideFile.name.replace(/\.[^/.]+$/, "") : "Custom AI Lesson");
     const topic = raw?.topic || "Whiteboard Lesson";
 
@@ -61,7 +62,7 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
         : (Array.isArray(raw?.annotations) ? raw.annotations : []));
 
     // Filter nulls & normalize every single action with safe numeric fallbacks
-    const actions = rawActions.filter(Boolean).map((a, idx) => {
+    let actions = rawActions.filter(Boolean).map((a, idx) => {
       const startVal = Number(a.start ?? a.startTime);
       const start = !isNaN(startVal) ? Math.max(0, startVal) : (idx * 3);
       const endVal = Number(a.end ?? a.endTime);
@@ -91,9 +92,39 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
       };
     });
 
+    // Extract real audio duration if available
+    const effectiveAudioDur = targetAudioDuration 
+      || (audioDuration && audioDuration > 10 ? audioDuration : null) 
+      || (Number(raw?.totalDuration || raw?.duration) > 60 ? Number(raw.totalDuration || raw.duration) : null);
+
+    // Smart safety check: if real audioDuration is known (e.g., 406s for a 06:46 recording),
+    // and highest end timestamp in actions is less than 35% of audioDuration,
+    // proportionally scale start and end across 0 to audioDuration * 0.94!
+    if (effectiveAudioDur && effectiveAudioDur > 10 && actions.length > 0) {
+      const maxEnd = Math.max(...actions.map(a => a.end || a.endTime || 0));
+      if (maxEnd > 0 && maxEnd < effectiveAudioDur * 0.35) {
+        console.log(`[normalizeLesson] Timestamps bunched to first ${maxEnd}s of a ${effectiveAudioDur}s audio. Scaling timestamps across 0..${Math.round(effectiveAudioDur * 0.94)}s...`);
+        const scale = (effectiveAudioDur * 0.94) / maxEnd;
+        actions = actions.map(a => {
+          const s = Math.round(a.start * scale * 10) / 10;
+          const e = Math.round(a.end * scale * 10) / 10;
+          return {
+            ...a,
+            start: s,
+            startTime: s,
+            end: e,
+            endTime: e,
+            phase: s < effectiveAudioDur * 0.25 ? 1 : (s < effectiveAudioDur * 0.45 ? 2 : 3)
+          };
+        });
+      }
+    }
+
     const rawDuration = Number(raw?.duration || raw?.totalDuration);
     const maxEnd = actions.length > 0 ? Math.max(...actions.map(a => a.end || a.endTime || 0)) : 0;
-    const duration = (!isNaN(rawDuration) && rawDuration > 0) ? rawDuration : Math.max(30, Math.ceil(maxEnd + 2));
+    const duration = effectiveAudioDur 
+      ? Math.round(effectiveAudioDur)
+      : ((!isNaN(rawDuration) && rawDuration > 0) ? rawDuration : Math.max(30, Math.ceil(maxEnd + 2)));
 
     return {
       _id: raw?._id || raw?.contentHash || `lesson-${Date.now()}`,
@@ -139,6 +170,16 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
     const url = URL.createObjectURL(file);
     setAudioPreviewUrl(url);
     setAudioPlaying(false);
+
+    // Read real duration from audio file
+    const tempAudio = new Audio();
+    tempAudio.preload = 'metadata';
+    tempAudio.src = url;
+    tempAudio.onloadedmetadata = () => {
+      if (tempAudio.duration && !isNaN(tempAudio.duration) && tempAudio.duration > 0) {
+        setAudioDuration(tempAudio.duration);
+      }
+    };
   };
 
   const toggleAudioPlay = () => {
@@ -210,7 +251,7 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
       }
 
       const rawLesson = data.lesson || data.project || data;
-      const normalizedLesson = normalizeLesson(rawLesson, slideFile, audioFile);
+      const normalizedLesson = normalizeLesson(rawLesson, slideFile, audioFile, audioDuration);
 
       setIsGenerating(false);
       onGenerateWithFiles({
@@ -416,6 +457,7 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
                           e.stopPropagation();
                           setAudioFile(null);
                           setAudioPreviewUrl(null);
+                          setAudioDuration(null);
                         }}
                         className="p-1 text-slate-400 hover:text-rose-400"
                       >
@@ -438,7 +480,7 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
                       <div className="flex-1">
                         <div className="flex justify-between text-[11px] text-slate-400 mb-1">
                           <span>Voice Note Preview</span>
-                          <span>Ready</span>
+                          <span>{audioDuration ? `${Math.floor(audioDuration / 60)}:${Math.floor(audioDuration % 60).toString().padStart(2, '0')}` : 'Ready'}</span>
                         </div>
                         <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
                           <div className={`h-full bg-indigo-500 rounded-full ${audioPlaying ? 'w-2/3 animate-pulse' : 'w-1/3'}`} />
@@ -447,6 +489,12 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
                       <audio
                         ref={audioRef}
                         src={audioPreviewUrl}
+                        onLoadedMetadata={(e) => {
+                          const dur = e.currentTarget.duration;
+                          if (dur && !isNaN(dur) && dur > 0) {
+                            setAudioDuration(dur);
+                          }
+                        }}
                         onEnded={() => setAudioPlaying(false)}
                       />
                     </div>

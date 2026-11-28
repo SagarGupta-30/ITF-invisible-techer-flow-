@@ -1,4 +1,4 @@
-import React, { useState, Component } from 'react';
+import React, { useState, useEffect, Component } from 'react';
 import LandingPage from './components/LandingPage';
 import OutputStudio from './components/OutputStudio';
 import { physicsDemoLesson } from './data/physicsDemoData';
@@ -62,6 +62,41 @@ export default function App() {
   const [audioFile, setAudioFile] = useState(null);
   const [audioUrl, setAudioUrl] = useState(null);
   const [isDemo, setIsDemo] = useState(true);
+
+  // Check URL query parameters for instant testing of long 06:46 lesson or direct studio
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('lesson') === 'long' || params.get('duration') === '406') {
+      const targetDur = 406; // 06:46 in seconds
+      const maxEnd = Math.max(...(physicsDemoLesson.annotations || []).map(a => a.endTime || a.end || 0));
+      const scale = (targetDur * 0.94) / (maxEnd || 55);
+      const scaledActions = (physicsDemoLesson.annotations || []).map(a => {
+        const s = Math.round((a.startTime || a.start || 0) * scale * 10) / 10;
+        const e = Math.round((a.endTime || a.end || (s + 2.5)) * scale * 10) / 10;
+        return {
+          ...a,
+          start: s,
+          startTime: s,
+          end: e,
+          endTime: e,
+          phase: s < targetDur * 0.25 ? 1 : (s < targetDur * 0.42 ? 2 : 3)
+        };
+      });
+
+      setCurrentLesson({
+        ...physicsDemoLesson,
+        title: 'Kinematics • 06:46 Masterclass',
+        topic: '1D Motion In-Depth Analysis',
+        totalDuration: targetDur,
+        duration: targetDur,
+        isDefaultDemo: true,
+        annotations: scaledActions,
+        actions: scaledActions
+      });
+      setIsDemo(false);
+      setView('studio');
+    }
+  }, []);
 
   // Launch the Physics Kinematics Demo directly
   const handleLaunchDemo = () => {

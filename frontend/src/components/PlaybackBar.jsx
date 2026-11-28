@@ -91,19 +91,22 @@ export default function PlaybackBar({
     };
   }, [isDragging, totalDuration, onScrub, onScrubEnd, onSeek]);
 
-  // Determine current Teaching Phase
+  // Determine current Teaching Phase dynamically based on totalDuration
+  const p1End = totalDuration > 40 ? totalDuration * 0.25 : 14;
+  const p2End = totalDuration > 40 ? totalDuration * 0.42 : 22;
+
   let currentPhase = {
     num: 1,
     name: '1. Understand Question',
     color: 'text-amber-400 bg-amber-500/10 border-amber-500/30'
   };
-  if (currentTime >= 14 && currentTime < 22) {
+  if (currentTime >= p1End && currentTime < p2End) {
     currentPhase = {
       num: 2,
       name: '2. Visualize with Diagram',
       color: 'text-sky-400 bg-sky-500/10 border-sky-500/30'
     };
-  } else if (currentTime >= 22) {
+  } else if (currentTime >= p2End) {
     currentPhase = {
       num: 3,
       name: '3. Derivation & Answer',

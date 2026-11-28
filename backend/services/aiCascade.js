@@ -1,7 +1,25 @@
 import fs from 'fs';
 import path from 'path';
+import { execSync } from 'child_process';
 import { GoogleGenAI } from '@google/genai';
 import { Groq } from 'groq-sdk';
+
+/**
+ * Extracts exact duration in seconds from an audio file using ffprobe
+ */
+function getAudioDurationInSeconds(audioPath) {
+  try {
+    const output = execSync(`ffprobe -i "${audioPath}" -show_entries format=duration -v quiet -of csv="p=0"`, {
+      encoding: 'utf-8',
+      timeout: 5000
+    }).trim();
+    const secs = parseFloat(output);
+    if (!isNaN(secs) && secs > 0) return Math.round(secs);
+  } catch (err) {
+    console.warn('[AI Cascade] Could not detect exact audio duration via ffprobe:', err.message);
+  }
+  return null;
+}
 
 /**
  * 3-Phase Teaching Pedagogy System Prompt
@@ -34,6 +52,14 @@ PHASE 3 — Step-by-Step Derivation & Final Answer (Latter half of audio):
 - Frame the final answer with "type": "box" (color: "#16A34A").
 - Connect to the correct option with "type": "arrow" (optional).
 - Finish with "type": "circle" (color: "#16A34A") drawing an oval around the correct MCQ option on the left.
+
+CRITICAL TIMELINE & DURATION RULES:
+- Timestamps ("start", "end") MUST span the ENTIRE spoken duration of the audio from 0s to the final second of the recording!
+- NEVER bunch or compress all whiteboard actions into the first 15-30 seconds if the teacher is explaining for 1, 3, or 6+ minutes!
+- Phase 1 (Problem Breakdown): First 20-30% of the audio duration.
+- Phase 2 (Diagram): Middle 20-40% of the audio duration.
+- Phase 3 (Derivation & Final Answer): Remaining 40-100% of the audio duration, with the final answer box and option circle appearing in the final 5-10% of the explanation.
+- "totalDuration" in the response MUST match the full duration of the audio in seconds.
 
 CRITICAL COORDINATE & COLLISION RULES:
 - When marking the Question Slide (Phase 1 highlights, underlines, and Phase 3 option circles): Coordinates MUST be normalized [0 to 1000] relative to the uploaded Question Slide Image itself!
@@ -76,9 +102,10 @@ Return ONLY valid JSON matching this schema:
 /**
  * Normalizes action objects so both normalized [0-1000] and canvas native [1920x1080]
  * properties are available for the player and editor.
+ * If actions are bunched into the first fraction of a long audio, proportionally spreads them.
  */
-function normalizeActions(rawActions = []) {
-  return rawActions.map((act, index) => {
+function normalizeActions(rawActions = [], targetDuration = null) {
+  let actions = rawActions.map((act, index) => {
     const startTime = typeof act.start === 'number' ? act.start : (act.startTime || index * 4);
     const endTime = typeof act.end === 'number' ? act.end : (act.endTime || startTime + 4);
 
@@ -113,6 +140,29 @@ function normalizeActions(rawActions = []) {
       height
     };
   });
+
+  // Smart safety check: if actions end in < 35% of targetDuration, spread them smoothly
+  if (targetDuration && targetDuration > 20 && actions.length > 0) {
+    const maxEnd = Math.max(...actions.map(a => a.end || a.endTime || 0));
+    if (maxEnd > 0 && maxEnd < targetDuration * 0.35) {
+      console.log(`[AI Cascade] Actions bunched into first ${maxEnd}s of ${targetDuration}s audio. Scaling timestamps across 0..${Math.round(targetDuration * 0.94)}s...`);
+      const scale = (targetDuration * 0.94) / maxEnd;
+      actions = actions.map(act => {
+        const s = Math.round(act.start * scale * 10) / 10;
+        const e = Math.round(act.end * scale * 10) / 10;
+        return {
+          ...act,
+          start: s,
+          startTime: s,
+          end: e,
+          endTime: e,
+          phase: s < targetDuration * 0.25 ? 1 : (s < targetDuration * 0.45 ? 2 : 3)
+        };
+      });
+    }
+  }
+
+  return actions;
 }
 
 function getNormalizedMimeType(filePath, passedMime, fallback) {
@@ -162,11 +212,17 @@ async function callGemini(modelName, imagePath, imageMimeType, audioPath, audioM
     uploadedFiles.push(audioUpload.name);
 
     console.log(`[AI Cascade] Generating content with model: ${modelName}...`);
+    const audioDuration = getAudioDurationInSeconds(audioPath);
+    const durationPrompt = audioDuration
+      ? `\nIMPORTANT AUDIO DURATION: The audio recording duration is exactly ${audioDuration} seconds (${Math.floor(audioDuration / 60)}m ${audioDuration % 60}s). The actions timeline MUST be distributed across the ENTIRE ${audioDuration} seconds from 0s up to approximately ${Math.round(audioDuration * 0.95)}s. Do NOT bunch actions into the first few seconds!\nSet "totalDuration": ${audioDuration}.\n`
+      : `\nIMPORTANT TIMELINE RULE: Timestamps (start, end) MUST span the entire spoken explanation from 0s to the final second of the audio—never bunching all actions into the first 15 seconds!\n`;
+
     const response = await ai.models.generateContent({
       model: modelName,
       contents: [
         { fileData: { fileUri: imageUpload.uri, mimeType: finalImgMime } },
         { fileData: { fileUri: audioUpload.uri, mimeType: finalAudMime } },
+        durationPrompt,
         PEDAGOGY_SYSTEM_PROMPT
       ],
       config: {
@@ -179,11 +235,12 @@ async function callGemini(modelName, imagePath, imageMimeType, audioPath, audioM
     if (!text) throw new Error('Empty response from Gemini');
 
     const parsed = JSON.parse(text);
+    const targetDuration = audioDuration || parsed.totalDuration || 55;
     return {
       title: parsed.title || 'SmartBoard Lesson',
       topic: parsed.topic || 'Physics Whiteboard',
-      totalDuration: parsed.totalDuration || 55,
-      actions: normalizeActions(parsed.actions || [])
+      totalDuration: targetDuration,
+      actions: normalizeActions(parsed.actions || [], targetDuration)
     };
   } finally {
     // Clean up uploaded files in Gemini storage
@@ -261,19 +318,22 @@ ${JSON.stringify(transcriptSegments, null, 2)}
   const rawJson = chatCompletion.choices?.[0]?.message?.content;
   const parsed = JSON.parse(rawJson);
 
+  const targetDuration = parsed.totalDuration || transcriptSegments[transcriptSegments.length - 1]?.end || 55;
   return {
     title: parsed.title || 'SmartBoard Lesson',
     topic: parsed.topic || 'Physics Problem',
-    totalDuration: parsed.totalDuration || transcriptSegments[transcriptSegments.length - 1]?.end || 55,
-    actions: normalizeActions(parsed.actions || [])
+    totalDuration: targetDuration,
+    actions: normalizeActions(parsed.actions || [], targetDuration)
   };
 }
 
 /**
  * Tier 4: Graceful Offline Failsafe Timeline
  */
-function getOfflineFailsafe(imagePath) {
+function getOfflineFailsafe(imagePath, audioPath = null) {
   const baseName = path.parse(imagePath).name;
+  const audioDuration = audioPath ? getAudioDurationInSeconds(audioPath) : null;
+  const targetDuration = audioDuration || 55;
 
   const rawActions = [
     // Phase 1: Understand Question (0s - 14s)
@@ -429,8 +489,8 @@ function getOfflineFailsafe(imagePath) {
   return {
     title: baseName ? `${baseName} • SmartBoard Lesson` : 'Kinematics • Question 04',
     topic: 'Physics Kinematics',
-    totalDuration: 55,
-    actions: normalizeActions(rawActions)
+    totalDuration: targetDuration,
+    actions: normalizeActions(rawActions, targetDuration)
   };
 }
 
@@ -489,7 +549,7 @@ export async function generateTeacherFlow({ imagePath, imageMimeType, audioPath,
   // TIER 4: Graceful Offline Failsafe (Zero-Crash Guarantee)
   // -------------------------------------------------------------
   console.log('[AI Cascade] Falling back to Tier 4: offline-fallback smart timeline...');
-  const result = getOfflineFailsafe(imagePath);
+  const result = getOfflineFailsafe(imagePath, audioPath);
   return {
     ...result,
     source: 'offline-fallback'
