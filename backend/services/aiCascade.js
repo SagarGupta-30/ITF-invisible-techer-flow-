@@ -37,7 +37,7 @@ Generate a time-synced whiteboard action timeline choreographed strictly across 
 
 PHASE 1 — Understand the Question (Beginning of audio):
 - As the teacher reads and breaks down the problem statement:
-  - "highlight": Translucent marker (rgba(253, 224, 71, 0.45)) over key problem givens/clues.
+  - "highlight": Translucent vibrant gold (rgba(250, 204, 21, 0.38)) over key problem givens/clues.
   - "underline": Sketchy red pen (#EF4444) on core equations or formulas in the question.
   - "highlight": Over the target question (what we need to find).
 
@@ -64,10 +64,15 @@ CRITICAL TIMELINE & DURATION RULES:
 CRITICAL COORDINATE & COLLISION RULES:
 - When marking the Question Slide (Phase 1 highlights, underlines, and Phase 3 option circles): Coordinates MUST be normalized [0 to 1000] relative to the uploaded Question Slide Image itself!
   (0,0) is top-left of the image, (1000,1000) is bottom-right of the image. The SmartBoard canvas automatically maps these into the slide's position on screen.
+- ACCURATE MCQ OPTION COORDINATES (MANDATORY):
+  - When placing a "circle" on the correct MCQ option (e.g. (a), (b), (c), (d)):
+  - Inspect the ENTIRE image height (y: 0..1000). The MCQ options ALWAYS sit in the LOWER HALF of the slide (y: 520..920) below the question problem statement!
+  - NEVER place the option circle in the top half (y: 0..450) where the question text lives!
+  - Typically: Option (A)/(B) are around y: 560..720, Option (C)/(D) around y: 720..900. Set radiusX: 55-85, radiusY: 28-42.
 - When writing on the Solution Whiteboard (Phase 2 diagrams, Phase 3 math writing & answer boxes):
   These are placed in the Right Solution Area:
   - diagram_motion: x between 530 and 560, y between 180 and 240, width ~360-400.
-  - write steps: x between 530 and 560, y starting around 300, incrementing y by 70-80 units per step (e.g. y=300, 375, 450, 525, 600...).
+  - write steps: x between 530 and 560, y starting around 300, incrementing y by 70-80 units per step.
   - final box: around the final mathematical result.
 - Never collide or overlap lines!
 
@@ -89,7 +94,7 @@ Return ONLY valid JSON matching this schema:
       "y": 240,
       "width": 220,
       "height": 40,
-      "color": "rgba(253, 224, 71, 0.45)",
+      "color": "rgba(250, 204, 21, 0.38)",
       "text": "For write type only",
       "startLabel": "For diagram_motion only",
       "endLabel": "For diagram_motion only",
@@ -180,7 +185,7 @@ function getNormalizedMimeType(filePath, passedMime, fallback) {
 }
 
 /**
- * Step A: Transcribes audio with exact sub-second timestamps using Groq Whisper Large V3 Turbo
+ * Step A: Transcribes audio with exact sub-second word & segment timestamps using Groq Whisper Large V3 Turbo
  */
 async function transcribeAudioWithWhisper(audioPath) {
   const apiKey = process.env.GROQ_API_KEY;
@@ -188,12 +193,12 @@ async function transcribeAudioWithWhisper(audioPath) {
 
   try {
     const groq = new Groq({ apiKey });
-    console.log('[AI Cascade] Step A: Transcribing audio with Groq Whisper Large V3 Turbo for ground-truth speech timestamps...');
+    console.log('[AI Cascade] Step A: Transcribing audio with Groq Whisper Large V3 Turbo (word + segment granularities)...');
     const transcription = await groq.audio.transcriptions.create({
       file: fs.createReadStream(audioPath),
       model: 'whisper-large-v3-turbo',
       response_format: 'verbose_json',
-      timestamp_granularities: ['segment']
+      timestamp_granularities: ['word', 'segment']
     });
 
     const segments = (transcription.segments || []).map(s => ({
@@ -202,17 +207,39 @@ async function transcribeAudioWithWhisper(audioPath) {
       text: (s.text || '').trim()
     }));
 
-    const formattedTranscript = segments
-      .map(s => `[${s.start.toFixed(1)}s - ${s.end.toFixed(1)}s]: "${s.text}"`)
-      .join('\n');
+    const words = (transcription.words || []).map(w => ({
+      word: (w.word || '').trim(),
+      start: Number(w.start),
+      end: Number(w.end)
+    })).filter(w => w.word);
 
-    const totalAudioDuration = segments.length > 0 
-      ? Math.ceil(segments[segments.length - 1].end) 
-      : null;
+    let formattedTranscript = '';
+    if (words.length > 0) {
+      // High-precision phrase grouping: ~7 words per line with exact start and end timestamps
+      const CHUNK_SIZE = 7;
+      const phraseLines = [];
+      for (let i = 0; i < words.length; i += CHUNK_SIZE) {
+        const chunk = words.slice(i, i + CHUNK_SIZE);
+        const chunkStart = chunk[0].start;
+        const chunkEnd = chunk[chunk.length - 1].end;
+        const phrase = chunk.map(w => w.word).join(' ');
+        phraseLines.push(`[${chunkStart.toFixed(1)}s - ${chunkEnd.toFixed(1)}s]: "${phrase}"`);
+      }
+      formattedTranscript = phraseLines.join('\n');
+    } else {
+      formattedTranscript = segments
+        .map(s => `[${s.start.toFixed(1)}s - ${s.end.toFixed(1)}s]: "${s.text}"`)
+        .join('\n');
+    }
 
-    console.log(`[AI Cascade] Step A Complete: Extracted ${segments.length} timestamped speech segments (Total: ${totalAudioDuration}s).`);
+    const totalAudioDuration = words.length > 0 
+      ? Math.ceil(words[words.length - 1].end) 
+      : (segments.length > 0 ? Math.ceil(segments[segments.length - 1].end) : null);
+
+    console.log(`[AI Cascade] Step A Complete: Extracted ${words.length} words across ${segments.length} segments (Total: ${totalAudioDuration}s).`);
     return {
       segments,
+      words,
       formattedTranscript,
       totalAudioDuration
     };
@@ -254,22 +281,28 @@ async function callGemini(modelName, imagePath, imageMimeType, audioPath, audioM
     ];
 
     if (whisperData && whisperData.formattedTranscript) {
-      console.log(`[AI Cascade] Step B: Grounding ${modelName} with ${whisperData.segments.length} exact Whisper speech segments...`);
+      console.log(`[AI Cascade] Step B: Grounding ${modelName} with word-level Whisper speech timestamps...`);
       const whisperPrompt = `
-GROUND-TRUTH WHISPER TIMESTAMPS:
-Below is the exact speech transcription with ground-truth segment timestamps extracted directly from the teacher's voice note.
+GROUND-TRUTH WORD-LEVEL & PHRASE WHISPER TIMESTAMPS:
+Below is the exact speech transcription with high-precision spoken timestamps extracted directly from the teacher's voice recording:
+
+${whisperData.formattedTranscript}
 
 CRITICAL INSTRUCTIONS:
-1. LOCK TIMESTAMPS: Every action's "start" and "end" timestamp MUST directly match the Whisper segment timestamps below where the teacher introduces or speaks that point!
-2. GRANULAR CONTINUOUS STEPS: Generate bite-sized steps (1 step per sentence or mathematical clause, max ~55 characters per "write" action) across the ENTIRE duration (${audioDuration}s). Never create large dead-time gaps where nothing is written.
-3. PEDAGOGY PHASES:
-   - Phase 1 (Understand Question): Highlights on given problem conditions and red underlines on question equations.
+1. WORD-LEVEL TIMESTAMP LOCK:
+   - Every single action's "start" and "end" MUST lock to the EXACT SECOND the teacher actually speaks those specific words!
+   - Do NOT trigger actions 10-15 seconds early! If the teacher says "let's find the fraction lost" at 38.2s, the write action MUST start at 38.2s.
+2. ACCURATE MCQ OPTION COORDINATES (MANDATORY):
+   - When circling the final answer option ("type": "circle"):
+   - Inspect the ENTIRE image height (y: 0..1000). The MCQ options (a), (b), (c), (d) are located in the LOWER HALF of the slide (y: 520 to 920), strictly below the question statement.
+   - NEVER place the circle in the top half (y: 0..450) where the question text lives!
+   - Set radiusX: 55-85, radiusY: 28-42 so the green oval surrounds the option letter and value cleanly.
+3. GRANULAR CONTINUOUS STEPS: Generate bite-sized steps (1 step per sentence or formula, max ~55 characters per "write" action) across the ENTIRE duration (${audioDuration}s). Never leave large dead gaps.
+4. PEDAGOGY PHASES:
+   - Phase 1 (Understand Question): Highlights on given conditions and red underlines on equations.
    - Phase 2 (Diagram): 1D motion diagram right when the teacher describes the physical motion.
-   - Phase 3 (Derivation & Answer): Step-by-step calculus equations, final answer box, and option circle.
-4. "totalDuration" MUST be ${audioDuration}.
-
-EXACT WHISPER TRANSCRIPTION WITH SUB-SECOND TIMESTAMPS:
-${whisperData.formattedTranscript}
+   - Phase 3 (Derivation & Answer): Step-by-step calculus/algebra, final answer box, and option circle.
+5. "totalDuration" MUST be ${audioDuration}.
 `;
       promptContents.push(whisperPrompt);
       promptContents.push(PEDAGOGY_SYSTEM_PROMPT);
@@ -338,7 +371,7 @@ async function callGroq(imagePath, audioPath, whisperData = null) {
       file: fs.createReadStream(audioPath),
       model: 'whisper-large-v3-turbo',
       response_format: 'verbose_json',
-      timestamp_granularities: ['segment']
+      timestamp_granularities: ['word', 'segment']
     });
 
     transcriptSegments = (transcription.segments || []).map(s => ({

@@ -248,18 +248,21 @@ export function resolveAnnotationCoords(ann, imageRect = null, layoutMap = null,
 
   // Right-hand solution side or default demo
   let y = ann.y || 250;
-  if (layoutMap && layoutMap[ann.id] && typeof layoutMap[ann.id].y === 'number') {
-    y = layoutMap[ann.id].y;
-  }
-
   let x = ann.x || 1040;
   let width = ann.width || 300;
   let height = ann.height || 40;
 
+  if (layoutMap && layoutMap[ann.id]) {
+    if (typeof layoutMap[ann.id].y === 'number') y = layoutMap[ann.id].y;
+    if (typeof layoutMap[ann.id].x === 'number') x = layoutMap[ann.id].x;
+    if (typeof layoutMap[ann.id].width === 'number') width = layoutMap[ann.id].width;
+    if (typeof layoutMap[ann.id].height === 'number') height = layoutMap[ann.id].height;
+  }
+
   // Clamping for diagram_motion to avoid collisions with header
   if (ann.type === 'diagram_motion') {
     x = Math.max(1020, Math.min(1060, x));
-    y = Math.max(250, Math.min(310, y));
+    y = Math.max(200, Math.min(270, y));
     width = Math.min(680, Math.max(400, width));
   }
 
@@ -281,7 +284,10 @@ export function resolveAnnotationCoords(ann, imageRect = null, layoutMap = null,
 }
 
 /**
- * Computes non-overlapping vertical layout for solution panel write and box actions
+ * Computes non-overlapping vertical layout for solution panel write and box actions.
+ * Smart Auto-Scale: If total height of 15+ derivation steps exceeds available 760px (y: 165..925),
+ * smoothly scales down stepGap (44px -> 32px) and fontSize (26px -> 21px) uniformly across the panel,
+ * and tightly wraps the green box around only the final answer line.
  */
 export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = false) {
   const layoutMap = {};
@@ -297,13 +303,52 @@ export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = fals
       return startA - startB;
     });
 
-  let occupiedBottom = 200; // Leave room for solution header
+  if (rightSideAnns.length === 0) return layoutMap;
+
+  const hasDiagram = rightSideAnns.some(a => a.type === 'diagram_motion');
+  const derivationStartY = hasDiagram ? 295 : 180;
+  const availHeightForWrites = Math.max(200, 925 - derivationStartY);
+
+  // Measure total required height at default font size 26px and stepGap 44px
+  const writeAnns = rightSideAnns.filter(a => a.type === 'write');
+  let totalNeeded = 0;
+  writeAnns.forEach(ann => {
+    const nominalX = ann.x || 1040;
+    const maxWidth = Math.max(300, 1840 - nominalX);
+    const text = String(ann.text ?? ann.title ?? '');
+    const { lines } = wrapAndMeasureText(ctx, text, maxWidth, 26);
+    const itemHeight = (lines.length - 1) * 35 + 44;
+    totalNeeded += itemHeight;
+  });
+
+  // Calculate uniform scaling factor if needed
+  let fontSize = 26;
+  let stepGap = 44;
+  let lineHeight = Math.round(fontSize * 1.35);
+
+  if (totalNeeded > availHeightForWrites && totalNeeded > 0) {
+    const ratio = Math.max(0.55, Math.min(1.0, availHeightForWrites / totalNeeded));
+    // Smoothly scale fontSize: 26 -> 21
+    fontSize = Math.max(21, Math.min(26, Math.round(21 + (26 - 21) * ((ratio - 0.55) / 0.45))));
+    // Smoothly scale stepGap: 44 -> 30
+    stepGap = Math.max(28, Math.min(44, Math.round(28 + (44 - 28) * ((ratio - 0.55) / 0.45))));
+    lineHeight = Math.round(fontSize * 1.30);
+  } else if (writeAnns.length > 0) {
+    stepGap = Math.max(36, Math.min(48, Math.round(availHeightForWrites / (writeAnns.length + 1))));
+  }
+
+  // Ensure last step never exceeds 910px under any heavy derivation load
+  if (writeAnns.length > 1) {
+    const maxSafeGap = Math.floor((910 - derivationStartY) / (writeAnns.length - 1));
+    stepGap = Math.min(stepGap, Math.max(26, maxSafeGap));
+  }
+
+  let currentY = derivationStartY;
 
   rightSideAnns.forEach((ann) => {
     if (ann.type === 'diagram_motion') {
-      const nominalY = Math.max(250, Math.min(310, ann.y || 265));
-      layoutMap[ann.id] = { y: nominalY };
-      occupiedBottom = Math.max(occupiedBottom, nominalY + 65);
+      const nominalY = 205;
+      layoutMap[ann.id] = { y: nominalY, height: 75 };
       return;
     }
 
@@ -311,38 +356,43 @@ export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = fals
       const nominalX = ann.x || 1040;
       const maxWidth = Math.max(300, 1840 - nominalX);
       const text = String(ann.text ?? ann.title ?? '');
-      const { lines, lineHeight } = wrapAndMeasureText(ctx, text, maxWidth, ann.fontSize || 30);
-
-      const nominalY = ann.y || (occupiedBottom + 25);
-      const effectiveY = Math.max(nominalY, occupiedBottom + 25);
+      const { lines } = wrapAndMeasureText(ctx, text, maxWidth, fontSize);
 
       layoutMap[ann.id] = {
-        y: effectiveY,
+        y: currentY,
         lines,
-        lineHeight
+        lineHeight,
+        fontSize
       };
 
-      occupiedBottom = effectiveY + (lines.length - 1) * lineHeight;
+      currentY += (lines.length - 1) * lineHeight + stepGap;
       return;
     }
 
     if (ann.type === 'box') {
-      // If a box is framing the previous write action, box frames it directly
-      const prevAnn = rightSideAnns[rightSideAnns.indexOf(ann) - 1];
-      if (prevAnn && prevAnn.type === 'write' && layoutMap[prevAnn.id]) {
-        const prevLayout = layoutMap[prevAnn.id];
-        const prevY = prevLayout.y;
-        const boxY = prevY - 45;
-        const boxX = Math.max(1020, (prevAnn.x || 1040) - 15);
-        layoutMap[ann.id] = { x: boxX, y: boxY };
-        occupiedBottom = boxY + (ann.height || 65);
-        return;
-      }
+      // Find preceding write action in timeline to frame tightly
+      const prevWrite = rightSideAnns.slice(0, rightSideAnns.indexOf(ann)).reverse().find(a => a.type === 'write');
+      if (prevWrite && layoutMap[prevWrite.id]) {
+        const pLayout = layoutMap[prevWrite.id];
+        const pY = pLayout.y;
+        const pFontSize = pLayout.fontSize || fontSize;
+        const pLineHeight = pLayout.lineHeight || lineHeight;
+        const boxH = Math.max(46, pLayout.lines.length * pLineHeight + 16);
+        const boxY = pY - Math.round(pFontSize * 0.72);
 
-      const nominalY = ann.y || (occupiedBottom + 20);
-      const effectiveY = Math.max(nominalY, occupiedBottom + 20);
-      layoutMap[ann.id] = { y: effectiveY };
-      occupiedBottom = effectiveY + (ann.height || 60);
+        ctx.font = `700 ${pFontSize}px Kalam, cursive, sans-serif`;
+        let maxW = 0;
+        pLayout.lines.forEach(l => {
+          maxW = Math.max(maxW, ctx.measureText(l).width);
+        });
+        const boxW = Math.max(220, Math.min(780, maxW + 28));
+        const boxX = Math.max(1020, (prevWrite.x || 1040) - 14);
+
+        layoutMap[ann.id] = { x: boxX, y: boxY, width: boxW, height: boxH };
+      } else {
+        layoutMap[ann.id] = { x: 1030, y: currentY, width: 280, height: 55 };
+        currentY += 60;
+      }
       return;
     }
   });
@@ -399,12 +449,28 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
 
   switch (ann.type) {
     case 'highlight': {
-      // Translucent marker sweep expanding smoothly left-to-right
+      // Vibrant translucent gold marker sweep with crisp bottom accent edge
       const currentWidth = resolved.width * progress;
-      ctx.fillStyle = ann.color || 'rgba(253, 224, 71, 0.45)';
+      const highlightColor = (ann.color && !ann.color.includes('253, 224, 71')) 
+        ? ann.color 
+        : 'rgba(250, 204, 21, 0.38)';
       
+      ctx.fillStyle = highlightColor;
       roundRect(ctx, resolved.x, resolved.y, currentWidth, resolved.height, 8);
       ctx.fill();
+
+      // Crisp luminous bottom accent edge for high contrast on dark & light slides
+      if (currentWidth > 6) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(234, 179, 8, 0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = 'round';
+        ctx.moveTo(resolved.x + 3, resolved.y + resolved.height - 1);
+        ctx.lineTo(resolved.x + currentWidth - 3, resolved.y + resolved.height - 1);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       penTip = {
         x: resolved.x + currentWidth,
@@ -658,9 +724,10 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
       const textToDraw = String(ann.text ?? ann.title ?? '');
 
       const layout = layoutMap && layoutMap[ann.id];
+      const effFontSize = layout?.fontSize || ann.fontSize || 26;
       const { lines, fontSize, lineHeight } = (layout && layout.lines)
-        ? { lines: layout.lines, fontSize: ann.fontSize || 30, lineHeight: layout.lineHeight }
-        : wrapAndMeasureText(ctx, textToDraw, maxWidth, ann.fontSize || 30);
+        ? { lines: layout.lines, fontSize: effFontSize, lineHeight: layout.lineHeight }
+        : wrapAndMeasureText(ctx, textToDraw, maxWidth, effFontSize);
 
       ctx.font = `${ann.fontWeight || '700'} ${fontSize}px ${ann.fontFamily || 'Kalam'}, cursive, sans-serif`;
       ctx.fillStyle = ann.color || '#1E3A8A';
