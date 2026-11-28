@@ -396,17 +396,14 @@ export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = fals
       const text = String(ann.text ?? ann.title ?? '');
       const { lines } = wrapAndMeasureText(ctx, text, maxWidth, fontSize);
 
-      // Respect user's direct drag placement if customY is set
-      const effectiveY = typeof ann.customY === 'number' ? ann.customY : currentY;
-
       layoutMap[ann.id] = {
-        y: effectiveY,
+        y: currentY,
         lines,
         lineHeight,
         fontSize
       };
 
-      currentY = Math.max(currentY, effectiveY) + (lines.length - 1) * lineHeight + stepGap;
+      currentY += (lines.length - 1) * lineHeight + stepGap;
       return;
     }
 
@@ -907,35 +904,31 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
 }
 
 /**
- * Draws crisp Indigo edit bounds, 4 corner handles & "Drag to move" badge
+ * Draws edit bounds & drag handles around an annotation
  */
 function drawSelectionBox(ctx, ann, resolved = null) {
   ctx.save();
+  ctx.strokeStyle = '#6366F1';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 4]);
 
   const r = resolved || ann;
   let x = r.x || 0;
   let y = r.y || 0;
-  let w = r.width || 120;
+  let w = r.width || 100;
   let h = r.height || 40;
 
   if (ann.type === 'write') {
-    const lines = r.lines || [ann.text || ''];
-    let maxLineW = 0;
-    lines.forEach(l => {
-      maxLineW = Math.max(maxLineW, ctx.measureText(l).width);
-    });
-    w = Math.max(200, maxLineW + 24);
-    const fontSize = r.fontSize || ann.fontSize || 26;
-    const lineHeight = r.lineHeight || Math.round(fontSize * 1.35);
-    h = lines.length * lineHeight + 10;
-    y = r.y - Math.round(fontSize * 0.72);
+    w = 400;
+    h = (ann.fontSize || 32) * 1.5;
+    y -= h / 2;
   } else if (ann.type === 'circle') {
     const rx = Math.max(40, r.radiusX || 85);
     const ry = Math.max(16, r.radiusY || 42);
-    w = rx * 2 + 16;
-    h = ry * 2 + 16;
-    x -= (rx + 8);
-    y -= (ry + 8);
+    w = rx * 2;
+    h = ry * 2;
+    x -= rx;
+    y -= ry;
   } else if (ann.type === 'arrow') {
     x = Math.min(ann.fromX || x, ann.toX || x + w) - 10;
     y = Math.min(ann.fromY || y, ann.toY || y + h) - 10;
@@ -943,56 +936,17 @@ function drawSelectionBox(ctx, ann, resolved = null) {
     h = Math.abs((ann.toY || y + h) - (ann.fromY || y)) + 20;
   } else if (ann.type === 'diagram_motion') {
     w = r.width || 640;
-    h = 95;
-    y -= 45;
+    h = 90;
+    y -= 40;
   }
 
-  // 1. Dashed Selection Rectangle
-  ctx.strokeStyle = '#6366F1';
-  ctx.lineWidth = 2.5;
-  ctx.setLineDash([6, 5]);
-  roundRect(ctx, x - 6, y - 6, w + 12, h + 12, 6);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  ctx.strokeRect(x - 6, y - 6, w + 12, h + 12);
 
-  // 2. Corner drag handles (solid white fill, indigo border)
-  const handles = [
-    { hx: x - 6, hy: y - 6 },
-    { hx: x + w + 6, hy: y - 6 },
-    { hx: x - 6, hy: y + h + 6 },
-    { hx: x + w + 6, hy: y + h + 6 }
-  ];
-
-  handles.forEach(({ hx, hy }) => {
-    ctx.fillStyle = '#FFFFFF';
-    ctx.strokeStyle = '#4F46E5';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  });
-
-  // 3. Subtle Floating "Drag to move" Badge
-  const badgeW = 104;
-  const badgeH = 24;
-  const badgeX = x + Math.round((w - badgeW) / 2);
-  const badgeY = y > 45 ? (y - 34) : (y + h + 14);
-
-  ctx.fillStyle = '#4F46E5';
-  roundRect(ctx, badgeX, badgeY, badgeW, badgeH, 12);
+  // Drag handle dot in top-right
+  ctx.fillStyle = '#6366F1';
+  ctx.beginPath();
+  ctx.arc(x + w + 6, y - 6, 6, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#818CF8';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  ctx.font = '600 11px Inter, sans-serif';
-  ctx.fillStyle = '#FFFFFF';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('❖ Drag to move', badgeX + badgeW / 2, badgeY + badgeH / 2);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
 
   ctx.restore();
 }

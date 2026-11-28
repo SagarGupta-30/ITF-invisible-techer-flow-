@@ -233,38 +233,19 @@ export default function SmartCanvas({
       setDragTarget(hitAnn);
       onSelectAnnotation(hitAnn.id);
 
-      const imageRect = getImageRect(loadedBgImage);
-      const isDefaultDemo = !!lesson?.isDefaultDemo;
-      const isImageSide = !isDefaultDemo && imageRect && (
-        hitAnn.type === 'highlight' || 
-        hitAnn.type === 'underline' || 
-        hitAnn.type === 'circle' || 
-        ((hitAnn.xNorm || hitAnn.x || 0) < 500 && (hitAnn.phase === 1 || !hitAnn.phase))
-      );
-
-      const initNormX = (typeof hitAnn.xNorm === 'number' && hitAnn.xNorm <= 1000)
-        ? hitAnn.xNorm
-        : (typeof hitAnn.x === 'number' && hitAnn.x <= 1000
-          ? hitAnn.x
-          : ((hitAnn.x || 0) / CANVAS_WIDTH) * 1000);
-
-      const initNormY = (typeof hitAnn.yNorm === 'number' && hitAnn.yNorm <= 1000)
-        ? hitAnn.yNorm
-        : (typeof hitAnn.y === 'number' && hitAnn.y <= 1000
-          ? hitAnn.y
-          : ((hitAnn.y || 0) / CANVAS_HEIGHT) * 1000);
-
-      setDragOffset({
-        startX: x,
-        startY: y,
-        isImageSide,
-        imageRect,
-        initNormX,
-        initNormY,
-        canvasX: hitAnn.x || 1040,
-        canvasY: typeof hitAnn.customY === 'number' ? hitAnn.customY : (hitAnn.y || 250),
-        initialAnn: { ...hitAnn }
-      });
+      if (hitAnn.type === 'arrow') {
+        setDragOffset({
+          offsetX1: x - (hitAnn.fromX || hitAnn.x || 0),
+          offsetY1: y - (hitAnn.fromY || hitAnn.y || 0),
+          offsetX2: x - (hitAnn.toX || (hitAnn.x || 0) + 100),
+          offsetY2: y - (hitAnn.toY || hitAnn.y || 0)
+        });
+      } else {
+        setDragOffset({
+          x: x - (hitAnn.x || 0),
+          y: y - (hitAnn.y || 0)
+        });
+      }
     } else {
       onSelectAnnotation(null);
     }
@@ -274,44 +255,22 @@ export default function SmartCanvas({
     if (!isEditMode) return;
     const { x, y } = getCanvasCoordinates(e);
 
-    if (isDragging && dragTarget && dragOffset) {
-      const dx = x - dragOffset.startX;
-      const dy = y - dragOffset.startY;
-
-      if (dragOffset.isImageSide && dragOffset.imageRect) {
-        // Delta converted back to [0..1000] relative to imageRect width & height (1:1 cursor tracking)
-        const imgW = dragOffset.imageRect.width || 900;
-        const imgH = dragOffset.imageRect.height || 960;
-        const deltaNormX = (dx / imgW) * 1000;
-        const deltaNormY = (dy / imgH) * 1000;
-
-        const newNormX = Math.max(0, Math.min(960, Math.round(dragOffset.initNormX + deltaNormX)));
-        const newNormY = Math.max(0, Math.min(960, Math.round(dragOffset.initNormY + deltaNormY)));
-
+    if (isDragging && dragTarget) {
+      if (dragTarget.type === 'arrow') {
+        const dx = x - dragOffset.offsetX1 - (dragTarget.fromX || dragTarget.x || 0);
+        const dy = y - dragOffset.offsetY1 - (dragTarget.fromY || dragTarget.y || 0);
         onUpdateAnnotationCoordinates(dragTarget.id, {
-          xNorm: newNormX,
-          yNorm: newNormY,
-          x: newNormX,
-          y: newNormY
-        });
-      } else if (dragTarget.type === 'arrow') {
-        onUpdateAnnotationCoordinates(dragTarget.id, {
-          fromX: Math.round((dragOffset.initialAnn.fromX || 1040) + dx),
-          fromY: Math.round((dragOffset.initialAnn.fromY || 300) + dy),
-          toX: Math.round((dragOffset.initialAnn.toX || 1160) + dx),
-          toY: Math.round((dragOffset.initialAnn.toY || 300) + dy),
-          controlX: dragOffset.initialAnn.controlX ? Math.round(dragOffset.initialAnn.controlX + dx) : undefined,
-          controlY: dragOffset.initialAnn.controlY ? Math.round(dragOffset.initialAnn.controlY + dy) : undefined
+          fromX: Math.round((dragTarget.fromX || dragTarget.x || 0) + dx),
+          fromY: Math.round((dragTarget.fromY || dragTarget.y || 0) + dy),
+          toX: Math.round((dragTarget.toX || (dragTarget.x || 0) + 100) + dx),
+          toY: Math.round((dragTarget.toY || dragTarget.y || 0) + dy),
+          controlX: dragTarget.controlX ? Math.round(dragTarget.controlX + dx) : undefined,
+          controlY: dragTarget.controlY ? Math.round(dragTarget.controlY + dy) : undefined
         });
       } else {
-        // Right-panel solution side or default demo
-        const newX = Math.round(dragOffset.canvasX + dx);
-        const newY = Math.round(dragOffset.canvasY + dy);
-
         onUpdateAnnotationCoordinates(dragTarget.id, {
-          x: newX,
-          y: newY,
-          customY: newY
+          x: Math.round(x - dragOffset.x),
+          y: Math.round(y - dragOffset.y)
         });
       }
       renderFrame(currentTime);
