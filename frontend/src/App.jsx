@@ -65,7 +65,7 @@ export default function App() {
 
   // Launch the Physics Kinematics Demo directly
   const handleLaunchDemo = () => {
-    setCurrentLesson(physicsDemoLesson);
+    setCurrentLesson({ ...physicsDemoLesson, isDefaultDemo: true });
     setSlidePreview(null);
     setAudioFile(null);
     setAudioUrl(null);

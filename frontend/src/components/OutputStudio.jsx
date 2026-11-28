@@ -167,6 +167,34 @@ export default function OutputStudio({
     audioEngineRef.current?.seek(boundedTime);
   };
 
+  // Scrub lifecycle handlers for smooth 60fps canvas dragging with zero audio resonance
+  const wasPlayingBeforeScrubRef = useRef(false);
+
+  const handleScrubStart = (time) => {
+    wasPlayingBeforeScrubRef.current = isPlaying;
+    if (isPlaying) {
+      audioEngineRef.current?.pause();
+      setIsPlaying(false);
+    }
+    const boundedTime = Math.max(0, Math.min(lessonTotalDuration, time));
+    setCurrentTime(boundedTime);
+  };
+
+  const handleScrub = (time) => {
+    const boundedTime = Math.max(0, Math.min(lessonTotalDuration, time));
+    setCurrentTime(boundedTime);
+  };
+
+  const handleScrubEnd = (time) => {
+    const boundedTime = Math.max(0, Math.min(lessonTotalDuration, time));
+    setCurrentTime(boundedTime);
+    audioEngineRef.current?.seek(boundedTime);
+    if (wasPlayingBeforeScrubRef.current) {
+      audioEngineRef.current?.play(boundedTime);
+      setIsPlaying(true);
+    }
+  };
+
   // Skip relative time (+/- seconds)
   const skipTime = (delta) => {
     seekTime(currentTime + delta);
@@ -474,6 +502,9 @@ export default function OutputStudio({
           annotations={lessonAnnotations}
           onTogglePlay={togglePlay}
           onSeek={seekTime}
+          onScrubStart={handleScrubStart}
+          onScrub={handleScrub}
+          onScrubEnd={handleScrubEnd}
           onCyclePlaybackRate={cyclePlaybackRate}
           onToggleMute={toggleMute}
           onSkipTime={skipTime}

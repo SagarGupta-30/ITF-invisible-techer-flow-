@@ -36,9 +36,13 @@ PHASE 3 — Step-by-Step Derivation & Final Answer (Latter half of audio):
 - Finish with "type": "circle" (color: "#16A34A") drawing an oval around the correct MCQ option on the left.
 
 CRITICAL COORDINATE & COLLISION RULES:
-- Coordinate system is strictly normalized [0 to 1000]: (0,0) top-left, (1000,1000) bottom-right.
-- Question Area: Typically left half [x: 40 to 480]. Place highlights, underlines, and option circles here.
-- Solution Area: Typically right half [x: 530 to 950]. Place diagram_motion, write steps, and answer box here.
+- When marking the Question Slide (Phase 1 highlights, underlines, and Phase 3 option circles): Coordinates MUST be normalized [0 to 1000] relative to the uploaded Question Slide Image itself!
+  (0,0) is top-left of the image, (1000,1000) is bottom-right of the image. The SmartBoard canvas automatically maps these into the slide's position on screen.
+- When writing on the Solution Whiteboard (Phase 2 diagrams, Phase 3 math writing & answer boxes):
+  These are placed in the Right Solution Area:
+  - diagram_motion: x between 530 and 560, y between 180 and 240, width ~360-400.
+  - write steps: x between 530 and 560, y starting around 300, incrementing y by 70-80 units per step (e.g. y=300, 375, 450, 525, 600...).
+  - final box: around the final mathematical result.
 - Never collide or overlap lines!
 
 OUTPUT SCHEMA:

@@ -5,7 +5,9 @@ import {
   drawDefaultSlide, 
   renderAnnotation, 
   calculateLaserPosition, 
-  drawLaserPointer 
+  drawLaserPointer,
+  computeDynamicLayout,
+  resolveAnnotationCoords
 } from '../utils/canvasRenderer';
 
 export default function SmartCanvas({
@@ -26,6 +28,23 @@ export default function SmartCanvas({
   const [dragTarget, setDragTarget] = useState(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [loadedBgImage, setLoadedBgImage] = useState(null);
+
+  // Helper to calculate exact bounding box of uploaded image on left panel
+  const getImageRect = useCallback((img) => {
+    if (!img) return null;
+    const imgRatio = (img.width && img.height) 
+      ? (img.width / img.height) 
+      : (16 / 9);
+    let drawW = 900;
+    let drawH = drawW / imgRatio;
+    if (drawH > 960) {
+      drawH = 960;
+      drawW = drawH * imgRatio;
+    }
+    const drawX = 40 + Math.max(0, (900 - drawW) / 2);
+    const drawY = (CANVAS_HEIGHT - drawH) / 2;
+    return { x: drawX, y: drawY, width: drawW, height: drawH };
+  }, []);
 
   // Load custom user image if present (with crossOrigin='anonymous' to prevent tainted canvas)
   useEffect(() => {
@@ -71,22 +90,17 @@ export default function SmartCanvas({
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
+    let imageRect = null;
+
     // 1. Draw Slide Background
     if (loadedBgImage) {
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
       
-      // Draw uploaded image on left half or full width
-      const imgRatio = (loadedBgImage.width && loadedBgImage.height) 
-        ? (loadedBgImage.width / loadedBgImage.height) 
-        : (16 / 9);
-      let drawW = 920;
-      let drawH = drawW / imgRatio;
-      if (drawH > 960) {
-        drawH = 960;
-        drawW = drawH * imgRatio;
+      imageRect = getImageRect(loadedBgImage);
+      if (imageRect) {
+        ctx.drawImage(loadedBgImage, imageRect.x, imageRect.y, imageRect.width, imageRect.height);
       }
-      ctx.drawImage(loadedBgImage, 40, (CANVAS_HEIGHT - drawH) / 2, drawW, drawH);
 
       // Vertical divider
       ctx.strokeStyle = '#E2E8F0';
@@ -101,7 +115,7 @@ export default function SmartCanvas({
       // Right half header
       ctx.font = '700 28px Inter, sans-serif';
       ctx.fillStyle = '#0F172A';
-      ctx.fillText('Live Solution & SmartBoard Steps', 1020, 120);
+      ctx.fillText('Live Solution & SmartBoard Steps', 1020, 105);
     } else if (lesson?.isDefaultDemo) {
       drawDefaultSlide(ctx, lesson);
     } else {
@@ -124,23 +138,27 @@ export default function SmartCanvas({
 
       ctx.font = '700 28px Inter, sans-serif';
       ctx.fillStyle = '#0F172A';
-      ctx.fillText('Live Solution & SmartBoard Steps', 1020, 120);
+      ctx.fillText('Live Solution & SmartBoard Steps', 1020, 105);
     }
 
-    // 2. Render all annotations up to currentTime
+    // 2. Precompute dynamic right-panel layout
     const annotations = lesson?.annotations || lesson?.actions || [];
+    const isDefaultDemo = !!lesson?.isDefaultDemo;
+    const layoutMap = computeDynamicLayout(ctx, annotations, isDefaultDemo);
+
+    // 3. Render all annotations up to currentTime
     annotations.forEach((ann) => {
       if (!ann) return;
       const isSelected = isEditMode && ann.id === selectedAnnotationId;
-      renderAnnotation(ctx, ann, time, isSelected);
+      renderAnnotation(ctx, ann, time, isSelected, imageRect, layoutMap, isDefaultDemo);
     });
 
-    // 3. Render Glowing Red Laser Pointer
-    const { pos, isDrawing } = calculateLaserPosition(annotations, time);
+    // 4. Render Glowing Red Laser Pointer
+    const { pos, isDrawing } = calculateLaserPosition(annotations, time, imageRect, layoutMap, isDefaultDemo);
     if (pos) {
       drawLaserPointer(ctx, pos.x, pos.y, isDrawing);
     }
-  }, [lesson, loadedBgImage, isEditMode, selectedAnnotationId, canvasRef]);
+  }, [lesson, loadedBgImage, isEditMode, selectedAnnotationId, canvasRef, getImageRect]);
 
   // Trigger render on currentTime update
   useEffect(() => {
@@ -150,30 +168,41 @@ export default function SmartCanvas({
   // Hit test for annotations in edit mode
   const findAnnotationAt = (x, y) => {
     const annotations = lesson?.annotations || lesson?.actions || [];
+    const isDefaultDemo = !!lesson?.isDefaultDemo;
+    const canvas = canvasRef.current;
+    const ctx = canvas ? canvas.getContext('2d') : null;
+    const imageRect = getImageRect(loadedBgImage);
+    const layoutMap = ctx ? computeDynamicLayout(ctx, annotations, isDefaultDemo) : new Map();
+
     // Search in reverse so top-most is selected first
     for (let i = annotations.length - 1; i >= 0; i--) {
       const ann = annotations[i];
+      const r = resolveAnnotationCoords(ann, imageRect, layoutMap, isDefaultDemo);
       let hit = false;
 
       if (ann.type === 'write') {
-        const h = (ann.fontSize || 32) * 1.5;
-        const w = (ann.text?.length || 10) * 22;
-        hit = x >= ann.x - 10 && x <= ann.x + w + 10 && y >= ann.y - h && y <= ann.y + h;
+        const h = (r.fontSize || ann.fontSize || 28) * 1.5;
+        const w = r.width || ((ann.text?.length || 10) * 18);
+        hit = x >= r.x - 10 && x <= r.x + w + 10 && y >= r.y - h && y <= r.y + h;
       } else if (ann.type === 'highlight' || ann.type === 'underline') {
-        hit = x >= ann.x - 10 && x <= ann.x + (ann.width || 200) + 10 && 
-              y >= ann.y - 15 && y <= ann.y + (ann.height || 40) + 15;
+        hit = x >= r.x - 10 && x <= r.x + (r.width || 200) + 10 && 
+              y >= r.y - 15 && y <= r.y + (r.height || 40) + 15;
       } else if (ann.type === 'circle') {
-        const rx = ann.radiusX || 80;
-        const ry = ann.radiusY || 40;
-        const dx = (x - ann.x) / rx;
-        const dy = (y - ann.y) / ry;
+        const rx = r.radiusX || 80;
+        const ry = r.radiusY || 40;
+        const dx = (x - r.x) / rx;
+        const dy = (y - r.y) / ry;
         hit = (dx * dx + dy * dy) <= 1.3;
       } else if (ann.type === 'arrow') {
-        const minX = Math.min(ann.fromX, ann.toX) - 20;
-        const maxX = Math.max(ann.fromX, ann.toX) + 20;
-        const minY = Math.min(ann.fromY, ann.toY) - 20;
-        const maxY = Math.max(ann.fromY, ann.toY) + 20;
+        const minX = Math.min(ann.fromX || r.x, ann.toX || r.x + 100) - 20;
+        const maxX = Math.max(ann.fromX || r.x, ann.toX || r.x + 100) + 20;
+        const minY = Math.min(ann.fromY || r.y, ann.toY || r.y) - 20;
+        const maxY = Math.max(ann.fromY || r.y, ann.toY || r.y) + 20;
         hit = x >= minX && x <= maxX && y >= minY && y <= maxY;
+      } else if (ann.type === 'diagram_motion') {
+        hit = x >= r.x - 20 && x <= r.x + (r.width || 640) + 20 && y >= r.y - 40 && y <= r.y + 60;
+      } else if (ann.type === 'box') {
+        hit = x >= r.x - 10 && x <= r.x + (r.width || 200) + 10 && y >= r.y - 10 && y <= r.y + (r.height || 60) + 10;
       }
 
       if (hit) return ann;
@@ -194,15 +223,15 @@ export default function SmartCanvas({
 
       if (hitAnn.type === 'arrow') {
         setDragOffset({
-          offsetX1: x - hitAnn.fromX,
-          offsetY1: y - hitAnn.fromY,
-          offsetX2: x - hitAnn.toX,
-          offsetY2: y - hitAnn.toY
+          offsetX1: x - (hitAnn.fromX || hitAnn.x || 0),
+          offsetY1: y - (hitAnn.fromY || hitAnn.y || 0),
+          offsetX2: x - (hitAnn.toX || (hitAnn.x || 0) + 100),
+          offsetY2: y - (hitAnn.toY || hitAnn.y || 0)
         });
       } else {
         setDragOffset({
-          x: x - hitAnn.x,
-          y: y - hitAnn.y
+          x: x - (hitAnn.x || 0),
+          y: y - (hitAnn.y || 0)
         });
       }
     } else {
@@ -216,13 +245,13 @@ export default function SmartCanvas({
 
     if (isDragging && dragTarget) {
       if (dragTarget.type === 'arrow') {
-        const dx = x - dragOffset.offsetX1 - dragTarget.fromX;
-        const dy = y - dragOffset.offsetY1 - dragTarget.fromY;
+        const dx = x - dragOffset.offsetX1 - (dragTarget.fromX || dragTarget.x || 0);
+        const dy = y - dragOffset.offsetY1 - (dragTarget.fromY || dragTarget.y || 0);
         onUpdateAnnotationCoordinates(dragTarget.id, {
-          fromX: Math.round(dragTarget.fromX + dx),
-          fromY: Math.round(dragTarget.fromY + dy),
-          toX: Math.round(dragTarget.toX + dx),
-          toY: Math.round(dragTarget.toY + dy),
+          fromX: Math.round((dragTarget.fromX || dragTarget.x || 0) + dx),
+          fromY: Math.round((dragTarget.fromY || dragTarget.y || 0) + dy),
+          toX: Math.round((dragTarget.toX || (dragTarget.x || 0) + 100) + dx),
+          toY: Math.round((dragTarget.toY || dragTarget.y || 0) + dy),
           controlX: dragTarget.controlX ? Math.round(dragTarget.controlX + dx) : undefined,
           controlY: dragTarget.controlY ? Math.round(dragTarget.controlY + dy) : undefined
         });

@@ -51,6 +51,7 @@ export function drawDefaultSlide(ctx, lesson = {}) {
   ctx.fillStyle = '#4F46E5';
   ctx.textBaseline = 'middle';
   ctx.fillText('PHYSICS • KINEMATICS', 160, 91);
+  ctx.textBaseline = 'alphabetic';
 
   // Question Title
   ctx.font = '700 36px Inter, sans-serif';
@@ -122,7 +123,9 @@ export function drawDefaultSlide(ctx, lesson = {}) {
 
   ctx.font = '700 16px Inter, sans-serif';
   ctx.fillStyle = '#16A34A';
+  ctx.textBaseline = 'middle';
   ctx.fillText('LIVE SOLUTION', 1045, 91);
+  ctx.textBaseline = 'alphabetic';
 
   ctx.font = '700 30px Inter, sans-serif';
   ctx.fillStyle = '#0F172A';
@@ -149,17 +152,216 @@ function roundRect(ctx, x, y, width, height, radius) {
 }
 
 /**
+ * Wraps text into multiple lines if it exceeds maxWidth.
+ * Also dynamically scales font size if needed.
+ */
+export function wrapAndMeasureText(ctx, text, maxWidth, initialFontSize = 30) {
+  let fontSize = initialFontSize;
+  const fontFamily = 'Kalam, cursive, sans-serif';
+  ctx.font = `700 ${fontSize}px ${fontFamily}`;
+
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return { lines: [''], fontSize, lineHeight: Math.round(fontSize * 1.35) };
+
+  const words = cleanText.split(/\s+/);
+  let testWidth = ctx.measureText(cleanText).width;
+
+  // Scale down slightly if single expression or words are long
+  while (testWidth > maxWidth * 2.2 && fontSize > 22) {
+    fontSize -= 2;
+    ctx.font = `700 ${fontSize}px ${fontFamily}`;
+    testWidth = ctx.measureText(cleanText).width;
+  }
+
+  const lineHeight = Math.round(fontSize * 1.35);
+
+  if (testWidth <= maxWidth) {
+    return { lines: [cleanText], fontSize, lineHeight };
+  }
+
+  const lines = [];
+  let currentLine = '';
+
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    const testLine = currentLine ? `${currentLine} ${word}` : word;
+    const w = ctx.measureText(testLine).width;
+
+    if (w <= maxWidth || !currentLine) {
+      currentLine = testLine;
+    } else {
+      lines.push(currentLine);
+      currentLine = word;
+    }
+  }
+  if (currentLine) {
+    lines.push(currentLine);
+  }
+
+  return { lines, fontSize, lineHeight };
+}
+
+/**
+ * Resolves annotation coordinates pixel-accurately:
+ * - For left-side actions on uploaded image: maps image-space [0..1000] into imageRect
+ * - For right-side actions: applies dynamic layout offsets to avoid overlapping lines
+ */
+export function resolveAnnotationCoords(ann, imageRect = null, layoutMap = null, isDefaultDemo = false) {
+  if (!ann) return { x: 550, y: 250, width: 300, height: 40, radiusX: 50, radiusY: 30 };
+
+  const isImageSide = (ann.type === 'highlight' || ann.type === 'underline' || ann.type === 'circle' || (ann.x < 960 && (ann.phase === 1 || !ann.phase)));
+
+  if (!isDefaultDemo && imageRect && isImageSide) {
+    // Exact mapping of [0..1000] coordinates relative to the uploaded image itself
+    const normX = (typeof ann.xNorm === 'number' && ann.xNorm <= 1000) 
+      ? ann.xNorm 
+      : (ann.x <= 1000 ? ann.x : (ann.x / CANVAS_WIDTH) * 1000);
+    const normY = (typeof ann.yNorm === 'number' && ann.yNorm <= 1000) 
+      ? ann.yNorm 
+      : (ann.y <= 1000 ? ann.y : (ann.y / CANVAS_HEIGHT) * 1000);
+    const normW = (typeof ann.widthNorm === 'number' && ann.widthNorm <= 1000) 
+      ? ann.widthNorm 
+      : (ann.width <= 1000 ? ann.width : (ann.width / CANVAS_WIDTH) * 1000);
+    const normH = (typeof ann.heightNorm === 'number' && ann.heightNorm <= 1000) 
+      ? ann.heightNorm 
+      : (ann.height <= 1000 ? ann.height : (ann.height / CANVAS_HEIGHT) * 1000);
+
+    const x = Math.round(imageRect.x + (normX / 1000) * imageRect.width);
+    const y = Math.round(imageRect.y + (normY / 1000) * imageRect.height);
+    const width = Math.max(12, Math.round((normW / 1000) * imageRect.width));
+    const height = Math.max(10, Math.round((normH / 1000) * imageRect.height));
+
+    const radiusX = ann.radiusX ? Math.round((ann.radiusX / 1000) * imageRect.width) : Math.round(width / 2);
+    const radiusY = ann.radiusY ? Math.round((ann.radiusY / 1000) * imageRect.height) : Math.round(height / 2);
+
+    return {
+      x: ann.type === 'circle' && !ann.radiusX ? Math.round(x + radiusX) : x,
+      y: ann.type === 'circle' && !ann.radiusY ? Math.round(y + radiusY) : y,
+      width,
+      height,
+      radiusX,
+      radiusY
+    };
+  }
+
+  // Right-hand solution side or default demo
+  let y = ann.y || 250;
+  if (layoutMap && layoutMap[ann.id] && typeof layoutMap[ann.id].y === 'number') {
+    y = layoutMap[ann.id].y;
+  }
+
+  let x = ann.x || 1040;
+  let width = ann.width || 300;
+  let height = ann.height || 40;
+
+  // Clamping for diagram_motion to avoid collisions with header
+  if (ann.type === 'diagram_motion') {
+    x = Math.max(1020, Math.min(1060, x));
+    y = Math.max(250, Math.min(310, y));
+    width = Math.min(680, Math.max(400, width));
+  }
+
+  return {
+    x,
+    y,
+    width,
+    height,
+    radiusX: ann.radiusX,
+    radiusY: ann.radiusY
+  };
+}
+
+/**
+ * Computes non-overlapping vertical layout for solution panel write and box actions
+ */
+export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = false) {
+  const layoutMap = {};
+  if (!Array.isArray(annotations) || annotations.length === 0 || isDefaultDemo) {
+    return layoutMap;
+  }
+
+  const rightSideAnns = annotations
+    .filter(a => a && (a.type === 'write' || a.type === 'diagram_motion' || a.type === 'box') && ((a.x >= 960) || (a.x >= 500 && a.x <= 1000) || a.phase >= 2))
+    .sort((a, b) => {
+      const startA = typeof a.startTime === 'number' ? a.startTime : (Number(a.start) || 0);
+      const startB = typeof b.startTime === 'number' ? b.startTime : (Number(b.start) || 0);
+      return startA - startB;
+    });
+
+  let occupiedBottom = 200; // Leave room for solution header
+
+  rightSideAnns.forEach((ann) => {
+    if (ann.type === 'diagram_motion') {
+      const nominalY = Math.max(250, Math.min(310, ann.y || 265));
+      layoutMap[ann.id] = { y: nominalY };
+      occupiedBottom = Math.max(occupiedBottom, nominalY + 65);
+      return;
+    }
+
+    if (ann.type === 'write') {
+      const nominalX = ann.x || 1040;
+      const maxWidth = Math.max(300, 1840 - nominalX);
+      const text = String(ann.text ?? ann.title ?? '');
+      const { lines, lineHeight } = wrapAndMeasureText(ctx, text, maxWidth, ann.fontSize || 30);
+
+      const nominalY = ann.y || (occupiedBottom + 25);
+      const effectiveY = Math.max(nominalY, occupiedBottom + 25);
+
+      layoutMap[ann.id] = {
+        y: effectiveY,
+        lines,
+        lineHeight
+      };
+
+      occupiedBottom = effectiveY + (lines.length - 1) * lineHeight;
+      return;
+    }
+
+    if (ann.type === 'box') {
+      // If a box is framing the previous write action, box frames it directly
+      const prevAnn = rightSideAnns[rightSideAnns.indexOf(ann) - 1];
+      if (prevAnn && prevAnn.type === 'write' && layoutMap[prevAnn.id]) {
+        const prevLayout = layoutMap[prevAnn.id];
+        const prevY = prevLayout.y;
+        const boxY = prevY - 45;
+        const boxX = Math.max(1020, (prevAnn.x || 1040) - 15);
+        layoutMap[ann.id] = { x: boxX, y: boxY };
+        occupiedBottom = boxY + (ann.height || 65);
+        return;
+      }
+
+      const nominalY = ann.y || (occupiedBottom + 20);
+      const effectiveY = Math.max(nominalY, occupiedBottom + 20);
+      layoutMap[ann.id] = { y: effectiveY };
+      occupiedBottom = effectiveY + (ann.height || 60);
+      return;
+    }
+  });
+
+  return layoutMap;
+}
+
+/**
  * Calculates current progress [0, 1] of an annotation based on currentTime
+ * Natural human pen speed: caps active drawing animation to 1.5s - 3.2s
  */
 export function getAnnotationProgress(ann, currentTime) {
   if (!ann) return 0;
   const start = typeof ann.startTime === 'number' ? ann.startTime : (Number(ann.start) || 0);
   const end = typeof ann.endTime === 'number' ? ann.endTime : (Number(ann.end) || (start + 2));
   if (currentTime < start) return 0;
-  if (currentTime >= end) return 1;
-  const duration = end - start;
-  if (duration <= 0) return 1;
-  const t = (currentTime - start) / duration;
+
+  // Natural pen speed: cap active drawing animation duration
+  const totalSlot = Math.max(0.1, end - start);
+  const animDuration = Math.min(
+    totalSlot,
+    ann.type === 'write' ? 3.2 : (ann.type === 'diagram_motion' ? 4.5 : 1.5)
+  );
+
+  const elapsed = currentTime - start;
+  if (elapsed >= animDuration) return 1;
+
+  const t = elapsed / animDuration;
   // Natural pen stroke easing (smooth start and finish)
   return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
 }
@@ -167,10 +369,11 @@ export function getAnnotationProgress(ann, currentTime) {
 /**
  * Progressive Annotation Renderers
  */
-export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
+export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imageRect = null, layoutMap = null, isDefaultDemo = false) {
   const progress = getAnnotationProgress(ann, currentTime);
   if (progress <= 0) return null; // Not started yet
 
+  const resolved = resolveAnnotationCoords(ann, imageRect, layoutMap, isDefaultDemo);
   let penTip = null;
 
   ctx.save();
@@ -178,22 +381,22 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
   switch (ann.type) {
     case 'highlight': {
       // Translucent marker sweep expanding smoothly left-to-right
-      const currentWidth = ann.width * progress;
+      const currentWidth = resolved.width * progress;
       ctx.fillStyle = ann.color || 'rgba(253, 224, 71, 0.45)';
       
-      roundRect(ctx, ann.x, ann.y, currentWidth, ann.height, 8);
+      roundRect(ctx, resolved.x, resolved.y, currentWidth, resolved.height, 8);
       ctx.fill();
 
       penTip = {
-        x: ann.x + currentWidth,
-        y: ann.y + ann.height / 2
+        x: resolved.x + currentWidth,
+        y: resolved.y + resolved.height / 2
       };
       break;
     }
 
     case 'underline': {
       // Sketchy red pen line drawing left-to-right with slight organic waviness
-      const currentWidth = ann.width * progress;
+      const currentWidth = resolved.width * progress;
       ctx.strokeStyle = ann.color || '#EF4444';
       ctx.lineWidth = ann.lineWidth || 3.5;
       ctx.lineCap = 'round';
@@ -202,27 +405,26 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
       ctx.beginPath();
       const segments = Math.max(2, Math.floor(currentWidth / 15));
       for (let i = 0; i <= segments; i++) {
-        const segX = ann.x + (currentWidth * (i / segments));
+        const segX = resolved.x + (currentWidth * (i / segments));
         const wave = Math.sin(i * 0.9) * 1.5;
-        const segY = ann.y + wave;
+        const segY = resolved.y + wave;
         if (i === 0) ctx.moveTo(segX, segY);
         else ctx.lineTo(segX, segY);
       }
       ctx.stroke();
 
       penTip = {
-        x: ann.x + currentWidth,
-        y: ann.y
+        x: resolved.x + currentWidth,
+        y: resolved.y
       };
       break;
     }
 
     case 'diagram_motion': {
       // Phase 2: Hand-drawn 1D Particle Motion Diagram
-      // Track line from ann.x to ann.x + ann.width at ann.y
-      const startX = ann.x || 1040;
-      const trackY = ann.y || 250;
-      const totalWidth = ann.width || 640;
+      const startX = resolved.x;
+      const trackY = resolved.y;
+      const totalWidth = resolved.width;
       const endX = startX + totalWidth;
 
       // Stage 1 (0 to 0.35): Motion Track Line
@@ -258,14 +460,12 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
       if (progress > 0.35) {
         const pt1Prog = Math.min(1, (progress - 0.35) / 0.20);
         
-        // Start Dot (Particle at Rest)
         ctx.fillStyle = ann.particleColor || '#0284C7';
         ctx.beginPath();
         ctx.arc(startX, trackY, 7 * pt1Prog, 0, Math.PI * 2);
         ctx.fill();
 
-        // Start Label: t = 0, v = 0
-        ctx.font = '700 22px "Kalam", cursive, sans-serif';
+        ctx.font = '700 20px "Kalam", cursive, sans-serif';
         ctx.fillStyle = '#1E3A8A';
         ctx.textBaseline = 'top';
 
@@ -283,14 +483,13 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
       if (progress > 0.55) {
         const arrowProg = Math.min(1, (progress - 0.55) / 0.25);
         const ctrlX = startX + totalWidth / 2;
-        const ctrlY = trackY - 60; // Curved upward arch
+        const ctrlY = trackY - 55;
 
-        ctx.strokeStyle = ann.arrowColor || '#D97706'; // Amber arrow
+        ctx.strokeStyle = ann.arrowColor || '#D97706';
         ctx.fillStyle = ann.arrowColor || '#D97706';
         ctx.lineWidth = 3;
         ctx.lineCap = 'round';
 
-        // Draw curved bezier arc
         ctx.beginPath();
         ctx.moveTo(startX + 10, trackY - 15);
         const steps = 15;
@@ -303,12 +502,10 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
         }
         ctx.stroke();
 
-        // Current point on arc
         const currT = arrowProg;
         const arcX = (1 - currT) * (1 - currT) * (startX + 10) + 2 * (1 - currT) * currT * ctrlX + currT * currT * (endX - 10);
         const arcY = (1 - currT) * (1 - currT) * (trackY - 15) + 2 * (1 - currT) * currT * ctrlY + currT * currT * (trackY - 15);
 
-        // Arrowhead at end
         if (arrowProg > 0.9) {
           ctx.beginPath();
           ctx.moveTo(endX - 8, trackY - 15);
@@ -318,10 +515,11 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
           ctx.fill();
         }
 
-        // Trajectory text label above curve
-        ctx.font = '600 20px "Kalam", cursive, sans-serif';
+        ctx.font = '600 18px "Kalam", cursive, sans-serif';
         ctx.fillStyle = '#B45309';
-        ctx.fillText(ann.motionLabel || 'Motion: s(t) ──▶', ctrlX - 70, ctrlY - 10);
+        ctx.textAlign = 'center';
+        ctx.fillText(ann.motionLabel || 'Motion: s(t) ──▶', ctrlX, ctrlY - 10);
+        ctx.textAlign = 'left';
 
         penTip = { x: arcX, y: arcY };
       }
@@ -330,23 +528,23 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
       if (progress > 0.80) {
         const pt2Prog = Math.min(1, (progress - 0.80) / 0.20);
 
-        // End Dot (Stops again)
-        ctx.fillStyle = '#EF4444'; // Red dot: stops again!
+        ctx.fillStyle = '#EF4444';
         ctx.beginPath();
         ctx.arc(endX, trackY, 7 * pt2Prog, 0, Math.PI * 2);
         ctx.fill();
 
-        // End Label: t = ?, v = 0
-        ctx.font = '700 22px "Kalam", cursive, sans-serif';
+        ctx.font = '700 20px "Kalam", cursive, sans-serif';
         ctx.fillStyle = '#DC2626';
         ctx.textBaseline = 'top';
+        ctx.textAlign = 'right';
 
         ctx.save();
         ctx.beginPath();
-        ctx.rect(endX - 100, trackY + 15, 200 * pt2Prog, 40);
+        ctx.rect(endX - 260, trackY + 12, 270 * pt2Prog, 50);
         ctx.clip();
-        ctx.fillText(ann.endLabel || 't = ? (v = 0 again)', endX - 90, trackY + 18);
+        ctx.fillText(ann.endLabel || 't = ? (v = 0 again)', endX, trackY + 18);
         ctx.restore();
+        ctx.textAlign = 'left';
 
         penTip = { x: endX, y: trackY + 28 };
       }
@@ -354,7 +552,6 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
     }
 
     case 'line': {
-      // Generic hand-drawn line
       const currentX = ann.x1 + (ann.x2 - ann.x1) * progress;
       const currentY = ann.y1 + (ann.y2 - ann.y1) * progress;
 
@@ -372,29 +569,27 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
     }
 
     case 'point': {
-      // Concentric point / dot with label
       ctx.fillStyle = ann.color || '#0284C7';
       ctx.beginPath();
-      ctx.arc(ann.x, ann.y, (ann.radius || 6) * progress, 0, Math.PI * 2);
+      ctx.arc(resolved.x, resolved.y, (ann.radius || 6) * progress, 0, Math.PI * 2);
       ctx.fill();
 
       if (ann.label) {
         ctx.font = `${ann.fontWeight || '600'} ${ann.fontSize || 20}px "Kalam", cursive, sans-serif`;
         ctx.fillStyle = ann.labelColor || ann.color || '#1E3A8A';
         ctx.textBaseline = 'middle';
-        ctx.fillText(ann.label, ann.x + 15, ann.y);
+        ctx.fillText(ann.label, resolved.x + 15, resolved.y);
       }
 
-      penTip = { x: ann.x, y: ann.y };
+      penTip = { x: resolved.x, y: resolved.y };
       break;
     }
 
     case 'box': {
-      // Hand-drawn rectangular bounding box around answer (e.g. t = 4 s)
-      const x = ann.x;
-      const y = ann.y;
-      const w = ann.width || 220;
-      const h = ann.height || 60;
+      const x = resolved.x;
+      const y = resolved.y;
+      const w = resolved.width;
+      const h = resolved.height;
 
       ctx.strokeStyle = ann.color || '#059669'; // Emerald box
       ctx.lineWidth = ann.lineWidth || 3.5;
@@ -407,29 +602,24 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
       ctx.beginPath();
       ctx.moveTo(x, y);
 
-      // Top edge
       if (drawDist > 0) {
         const topW = Math.min(w, drawDist);
         ctx.lineTo(x + topW, y);
       }
-      // Right edge
       if (drawDist > w) {
         const rightH = Math.min(h, drawDist - w);
         ctx.lineTo(x + w, y + rightH);
       }
-      // Bottom edge
       if (drawDist > w + h) {
         const bottomW = Math.min(w, drawDist - w - h);
         ctx.lineTo(x + w - bottomW, y + h);
       }
-      // Left edge
       if (drawDist > 2 * w + h) {
         const leftH = Math.min(h, drawDist - 2 * w - h);
         ctx.lineTo(x, y + h - leftH);
       }
       ctx.stroke();
 
-      // Pen tip follows perimeter
       if (drawDist <= w) {
         penTip = { x: x + drawDist, y: y };
       } else if (drawDist <= w + h) {
@@ -443,32 +633,54 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
     }
 
     case 'write': {
-      // Kalam handwriting font in teacher blue revealed smoothly left-to-right
-      ctx.font = `${ann.fontWeight || '700'} ${ann.fontSize || 32}px ${ann.fontFamily || 'Kalam'}, cursive, sans-serif`;
+      const annX = resolved.x;
+      const annY = resolved.y;
+      const maxWidth = Math.max(300, 1840 - annX);
+      const textToDraw = String(ann.text ?? ann.title ?? '');
+
+      const layout = layoutMap && layoutMap[ann.id];
+      const { lines, fontSize, lineHeight } = (layout && layout.lines)
+        ? { lines: layout.lines, fontSize: ann.fontSize || 30, lineHeight: layout.lineHeight }
+        : wrapAndMeasureText(ctx, textToDraw, maxWidth, ann.fontSize || 30);
+
+      ctx.font = `${ann.fontWeight || '700'} ${fontSize}px ${ann.fontFamily || 'Kalam'}, cursive, sans-serif`;
       ctx.fillStyle = ann.color || '#1E3A8A';
       ctx.textBaseline = 'middle';
 
-      const textToDraw = String(ann.text ?? ann.title ?? '');
-      const totalWidth = ctx.measureText(textToDraw).width;
-      const revealWidth = totalWidth * progress + 20;
+      const lineCount = lines.length;
+      let activeTip = { x: annX, y: annY };
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(ann.x - 5, ann.y - (ann.fontSize || 32), revealWidth, (ann.fontSize || 32) * 2 + 10);
-      ctx.clip();
+      for (let i = 0; i < lineCount; i++) {
+        const line = lines[i];
+        const lineY = annY + i * lineHeight;
+        const lineW = ctx.measureText(line).width;
 
-      ctx.fillText(textToDraw, ann.x, ann.y);
-      ctx.restore();
+        const lineStartProg = i / lineCount;
+        const lineEndProg = (i + 1) / lineCount;
 
-      penTip = {
-        x: Math.min(ann.x + totalWidth, ann.x + totalWidth * progress),
-        y: ann.y
-      };
+        if (progress >= lineEndProg) {
+          ctx.fillText(line, annX, lineY);
+          activeTip = { x: annX + lineW, y: lineY };
+        } else if (progress > lineStartProg) {
+          const subProg = (progress - lineStartProg) / (1 / lineCount);
+          const revealWidth = lineW * subProg + 15;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(annX - 5, lineY - fontSize, revealWidth, fontSize * 2 + 10);
+          ctx.clip();
+          ctx.fillText(line, annX, lineY);
+          ctx.restore();
+
+          activeTip = { x: annX + lineW * subProg, y: lineY };
+        }
+      }
+
+      penTip = activeTip;
       break;
     }
 
     case 'circle': {
-      // Hand-drawn green oval drawing progressively 0 to 2pi
       ctx.strokeStyle = ann.color || '#16A34A';
       ctx.lineWidth = ann.lineWidth || 4.5;
       ctx.lineCap = 'round';
@@ -476,10 +688,10 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
       const currentAngle = progress * Math.PI * 2;
       ctx.beginPath();
       ctx.ellipse(
-        ann.x,
-        ann.y,
-        ann.radiusX || 85,
-        ann.radiusY || 42,
+        resolved.x,
+        resolved.y,
+        resolved.radiusX || 85,
+        resolved.radiusY || 42,
         -0.05,
         0,
         currentAngle
@@ -489,23 +701,22 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
       const cos = Math.cos(currentAngle);
       const sin = Math.sin(currentAngle);
       penTip = {
-        x: ann.x + (ann.radiusX || 85) * cos,
-        y: ann.y + (ann.radiusY || 42) * sin
+        x: resolved.x + (resolved.radiusX || 85) * cos,
+        y: resolved.y + (resolved.radiusY || 42) * sin
       };
       break;
     }
 
     case 'arrow': {
-      // Directional arrow drawing shaft first, then arrowhead
       ctx.strokeStyle = ann.color || '#16A34A';
       ctx.fillStyle = ann.color || '#16A34A';
       ctx.lineWidth = ann.width || 4;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      const startX = typeof ann.fromX === 'number' ? ann.fromX : (Number(ann.x) || 1040);
-      const startY = typeof ann.fromY === 'number' ? ann.fromY : (Number(ann.y) || 300);
-      const endX = typeof ann.toX === 'number' ? ann.toX : (startX + (Number(ann.width) || 120));
+      const startX = typeof ann.fromX === 'number' ? ann.fromX : (Number(resolved.x) || 1040);
+      const startY = typeof ann.fromY === 'number' ? ann.fromY : (Number(resolved.y) || 300);
+      const endX = typeof ann.toX === 'number' ? ann.toX : (startX + (Number(resolved.width) || 120));
       const endY = typeof ann.toY === 'number' ? ann.toY : startY;
       const ctrlX = typeof ann.controlX === 'number' ? ann.controlX : (startX + endX) / 2;
       const ctrlY = typeof ann.controlY === 'number' ? ann.controlY : (startY + endY) / 2;
@@ -558,7 +769,7 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
 
   // Draw Selection / Edit boundary if selected or editing
   if (isSelected) {
-    drawSelectionBox(ctx, ann);
+    drawSelectionBox(ctx, ann, resolved);
   }
 
   ctx.restore();
@@ -568,33 +779,34 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false) {
 /**
  * Draws edit bounds & drag handles around an annotation
  */
-function drawSelectionBox(ctx, ann) {
+function drawSelectionBox(ctx, ann, resolved = null) {
   ctx.save();
   ctx.strokeStyle = '#6366F1';
   ctx.lineWidth = 2;
   ctx.setLineDash([4, 4]);
 
-  let x = ann.x || 0;
-  let y = ann.y || 0;
-  let w = ann.width || 100;
-  let h = ann.height || 40;
+  const r = resolved || ann;
+  let x = r.x || 0;
+  let y = r.y || 0;
+  let w = r.width || 100;
+  let h = r.height || 40;
 
   if (ann.type === 'write') {
     w = 400;
     h = (ann.fontSize || 32) * 1.5;
     y -= h / 2;
   } else if (ann.type === 'circle') {
-    w = (ann.radiusX || 85) * 2;
-    h = (ann.radiusY || 42) * 2;
-    x -= ann.radiusX || 85;
-    y -= ann.radiusY || 42;
+    w = (r.radiusX || 85) * 2;
+    h = (r.radiusY || 42) * 2;
+    x -= r.radiusX || 85;
+    y -= r.radiusY || 42;
   } else if (ann.type === 'arrow') {
-    x = Math.min(ann.fromX, ann.toX) - 10;
-    y = Math.min(ann.fromY, ann.toY) - 10;
-    w = Math.abs(ann.toX - ann.fromX) + 20;
-    h = Math.abs(ann.toY - ann.fromY) + 20;
+    x = Math.min(ann.fromX || x, ann.toX || x + w) - 10;
+    y = Math.min(ann.fromY || y, ann.toY || y + h) - 10;
+    w = Math.abs((ann.toX || x + w) - (ann.fromX || x)) + 20;
+    h = Math.abs((ann.toY || y + h) - (ann.fromY || y)) + 20;
   } else if (ann.type === 'diagram_motion') {
-    w = ann.width || 640;
+    w = r.width || 640;
     h = 90;
     y -= 40;
   }
@@ -641,7 +853,7 @@ export function drawLaserPointer(ctx, x, y, isDrawing = true) {
 /**
  * Calculates current laser position given annotations and currentTime
  */
-export function calculateLaserPosition(annotations = [], currentTime) {
+export function calculateLaserPosition(annotations = [], currentTime, imageRect = null, layoutMap = null, isDefaultDemo = false) {
   if (!Array.isArray(annotations) || annotations.length === 0) {
     return {
       pos: { x: 960, y: 540 },
@@ -661,7 +873,7 @@ export function calculateLaserPosition(annotations = [], currentTime) {
   if (activeAnn) {
     const progress = getAnnotationProgress(activeAnn, currentTime);
     return {
-      pos: getAnnotationPenTip(activeAnn, progress),
+      pos: getAnnotationPenTip(activeAnn, progress, imageRect, layoutMap, isDefaultDemo),
       isDrawing: true,
       activeAnn
     };
@@ -703,8 +915,8 @@ export function calculateLaserPosition(annotations = [], currentTime) {
     const t = Math.max(0, Math.min(1, elapsed / gap));
     const easeT = t * t * (3 - 2 * t);
 
-    const prevTip = getAnnotationPenTip(prev, 1);
-    const nextStartTip = getAnnotationPenTip(next, 0);
+    const prevTip = getAnnotationPenTip(prev, 1, imageRect, layoutMap, isDefaultDemo);
+    const nextStartTip = getAnnotationPenTip(next, 0, imageRect, layoutMap, isDefaultDemo);
 
     const hoverFloatY = Math.sin(currentTime * 3) * 5;
     const hoverFloatX = Math.cos(currentTime * 2.5) * 4;
@@ -720,7 +932,7 @@ export function calculateLaserPosition(annotations = [], currentTime) {
   }
 
   if (prev) {
-    const tip = getAnnotationPenTip(prev, 1);
+    const tip = getAnnotationPenTip(prev, 1, imageRect, layoutMap, isDefaultDemo);
     return {
       pos: {
         x: tip.x + Math.cos(currentTime * 2) * 5,
@@ -732,7 +944,7 @@ export function calculateLaserPosition(annotations = [], currentTime) {
   }
 
   if (next) {
-    const tip = getAnnotationPenTip(next, 0);
+    const tip = getAnnotationPenTip(next, 0, imageRect, layoutMap, isDefaultDemo);
     return {
       pos: {
         x: tip.x + Math.cos(currentTime * 2) * 5,
@@ -754,16 +966,22 @@ export function calculateLaserPosition(annotations = [], currentTime) {
 /**
  * Returns pen tip point for an annotation at progress t
  */
-function getAnnotationPenTip(ann, t) {
+function getAnnotationPenTip(ann, t, imageRect = null, layoutMap = null, isDefaultDemo = false) {
+  const resolved = resolveAnnotationCoords(ann, imageRect, layoutMap, isDefaultDemo);
+  const x = resolved.x;
+  const y = resolved.y;
+  const w = resolved.width || 100;
+  const h = resolved.height || 40;
+
   switch (ann.type) {
     case 'highlight':
-      return { x: ann.x + ann.width * t, y: ann.y + ann.height / 2 };
+      return { x: x + w * t, y: y + h / 2 };
     case 'underline':
-      return { x: ann.x + ann.width * t, y: ann.y };
+      return { x: x + w * t, y: y };
     case 'diagram_motion': {
-      const startX = ann.x || 1040;
-      const trackY = ann.y || 250;
-      const totalWidth = ann.width || 640;
+      const startX = x || 1040;
+      const trackY = y || 250;
+      const totalWidth = w || 640;
       const endX = startX + totalWidth;
 
       if (t <= 0.35) {
@@ -782,10 +1000,6 @@ function getAnnotationPenTip(ann, t) {
       }
     }
     case 'box': {
-      const x = ann.x;
-      const y = ann.y;
-      const w = ann.width || 220;
-      const h = ann.height || 60;
       const perimeter = 2 * (w + h);
       const drawDist = perimeter * t;
       if (drawDist <= w) return { x: x + drawDist, y: y };
@@ -794,20 +1008,38 @@ function getAnnotationPenTip(ann, t) {
       return { x: x, y: y + h - (drawDist - 2 * w - h) };
     }
     case 'write': {
-      const estimatedWidth = (ann.text?.length || 20) * (ann.fontSize ? ann.fontSize * 0.48 : 16);
-      return { x: ann.x + estimatedWidth * t, y: ann.y };
+      const lines = resolved.lines || [ann.text || ''];
+      const totalChars = (ann.text || '').length || 1;
+      const currentChars = Math.floor(totalChars * t);
+      const fontSize = resolved.fontSize || ann.fontSize || 28;
+      const lineHeight = resolved.lineHeight || Math.round(fontSize * 1.35);
+
+      let charsCounted = 0;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (currentChars <= charsCounted + line.length || i === lines.length - 1) {
+          const charsInThisLine = Math.max(0, currentChars - charsCounted);
+          const lineY = y + i * lineHeight;
+          const charWidth = fontSize * 0.48;
+          return { x: x + charsInThisLine * charWidth, y: lineY };
+        }
+        charsCounted += line.length;
+      }
+      return { x: x + w * t, y: y };
     }
     case 'circle': {
+      const rx = resolved.radiusX || 85;
+      const ry = resolved.radiusY || 42;
       const angle = t * Math.PI * 2;
       return {
-        x: ann.x + (ann.radiusX || 85) * Math.cos(angle),
-        y: ann.y + (ann.radiusY || 42) * Math.sin(angle)
+        x: x + rx * Math.cos(angle),
+        y: y + ry * Math.sin(angle)
       };
     }
     case 'arrow': {
-      const startX = typeof ann.fromX === 'number' ? ann.fromX : (Number(ann.x) || 1040);
-      const startY = typeof ann.fromY === 'number' ? ann.fromY : (Number(ann.y) || 300);
-      const endX = typeof ann.toX === 'number' ? ann.toX : (startX + (Number(ann.width) || 120));
+      const startX = typeof ann.fromX === 'number' ? ann.fromX : (Number(x) || 1040);
+      const startY = typeof ann.fromY === 'number' ? ann.fromY : (Number(y) || 300);
+      const endX = typeof ann.toX === 'number' ? ann.toX : (startX + (Number(w) || 120));
       const endY = typeof ann.toY === 'number' ? ann.toY : startY;
       const ctrlX = typeof ann.controlX === 'number' ? ann.controlX : (startX + endX) / 2;
       const ctrlY = typeof ann.controlY === 'number' ? ann.controlY : (startY + endY) / 2;
@@ -815,9 +1047,14 @@ function getAnnotationPenTip(ann, t) {
       const py = (1 - t) * (1 - t) * startY + 2 * (1 - t) * t * ctrlY + t * t * endY;
       return { x: px, y: py };
     }
-    case 'line':
-      return { x: ann.x1 + (ann.x2 - ann.x1) * t, y: ann.y1 + (ann.y2 - ann.y1) * t };
+    case 'line': {
+      const x1 = resolved.x1 || ann.x1 || x;
+      const y1 = resolved.y1 || ann.y1 || y;
+      const x2 = resolved.x2 || ann.x2 || (x + w);
+      const y2 = resolved.y2 || ann.y2 || y;
+      return { x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t };
+    }
     default:
-      return { x: ann.x || 100, y: ann.y || 100 };
+      return { x: x || 100, y: y || 100 };
   }
 }

@@ -7,6 +7,7 @@
 
 export const physicsDemoLesson = {
   id: 'kinematics-q04',
+  isDefaultDemo: true,
   title: 'Kinematics • Question 04',
   topic: 'Motion in a Straight Line',
   difficulty: 'Class 11 / JEE Main',

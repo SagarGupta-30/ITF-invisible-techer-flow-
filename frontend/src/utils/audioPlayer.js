@@ -127,7 +127,9 @@ export class TeacherAudioEngine {
   seek(time) {
     if (this.audioElement && this.hasAudio) {
       try {
-        this.audioElement.currentTime = time;
+        if (Math.abs(this.audioElement.currentTime - time) > 0.05) {
+          this.audioElement.currentTime = time;
+        }
       } catch (e) {}
     }
   }

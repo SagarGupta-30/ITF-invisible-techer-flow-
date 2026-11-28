@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   Play, 
   Pause, 
@@ -19,11 +19,16 @@ export default function PlaybackBar({
   annotations = [],
   onTogglePlay,
   onSeek,
+  onScrubStart,
+  onScrub,
+  onScrubEnd,
   onCyclePlaybackRate,
   onToggleMute,
   onSkipTime
 }) {
   const [hoveredDot, setHoveredDot] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const trackRef = useRef(null);
 
   // Format time mm:ss
   const formatTime = (secs) => {
@@ -34,6 +39,57 @@ export default function PlaybackBar({
   };
 
   const currentPercent = (currentTime / totalDuration) * 100;
+
+  // Track scrubber dragging
+  const getTimeFromEvent = (e) => {
+    if (!trackRef.current) return 0;
+    const rect = trackRef.current.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const ratio = Math.max(0, Math.min(1, clickX / rect.width));
+    return ratio * totalDuration;
+  };
+
+  const handleTrackMouseDown = (e) => {
+    e.preventDefault();
+    const time = getTimeFromEvent(e);
+    setIsDragging(true);
+    if (onScrubStart) {
+      onScrubStart(time);
+    } else {
+      onSeek?.(time);
+    }
+  };
+
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const handleMouseMove = (e) => {
+      const time = getTimeFromEvent(e);
+      if (onScrub) {
+        onScrub(time);
+      } else {
+        onSeek?.(time);
+      }
+    };
+
+    const handleMouseUp = (e) => {
+      setIsDragging(false);
+      const time = getTimeFromEvent(e);
+      if (onScrubEnd) {
+        onScrubEnd(time);
+      } else {
+        onSeek?.(time);
+      }
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isDragging, totalDuration, onScrub, onScrubEnd, onSeek]);
 
   // Determine current Teaching Phase
   let currentPhase = {
@@ -86,12 +142,8 @@ export default function PlaybackBar({
         <div className="relative w-full group py-1 flex items-center">
           {/* Base track */}
           <div 
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const clickX = e.clientX - rect.left;
-              const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-              onSeek(ratio * totalDuration);
-            }}
+            ref={trackRef}
+            onMouseDown={handleTrackMouseDown}
             className="w-full h-2 bg-slate-800 hover:h-3 rounded-full cursor-pointer relative overflow-visible transition-all duration-150"
           >
             {/* Filled progress bar */}
