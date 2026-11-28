@@ -440,10 +440,11 @@ export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = fals
 
 /**
  * Calculates current progress [0, 1] of an annotation based on currentTime
- * Zero-lag perceptual lead-in (-0.25s) & brisk real-time pen velocity:
- * - write: 36 characters/second, min 0.45s, max 1.8s
+ * True Voice-to-Pen Resonance:
+ * - Zero-lag perceptual lead-in (-0.25s)
+ * - write: 85% of the teacher's spoken span, clamped between 0.7s and 4.5s
  * - diagram_motion: up to 3.6s
- * - highlight/underline/circle/box: 0.9s - 1.4s
+ * - highlight/underline: brisk 0.45s - 0.9s; box/circle: 1.0s - 1.2s
  */
 export function getAnnotationProgress(ann, currentTime) {
   if (!ann) return 0;
@@ -456,13 +457,14 @@ export function getAnnotationProgress(ann, currentTime) {
   let effectiveDuration;
 
   if (ann.type === 'write') {
-    const charCount = (ann.text || ann.title || '').length;
-    const naturalDuration = Math.min(Math.max(charCount / 36, 0.45), 1.8);
-    effectiveDuration = Math.min(Math.max(totalSlot, 0.45), naturalDuration);
+    const spokenSpan = Math.max(0.7, (end - effectiveStart) * 0.85);
+    effectiveDuration = Math.min(4.5, spokenSpan);
   } else if (ann.type === 'diagram_motion') {
     effectiveDuration = Math.min(totalSlot, 3.6);
+  } else if (ann.type === 'highlight' || ann.type === 'underline') {
+    effectiveDuration = Math.min(0.9, Math.max(0.45, totalSlot * 0.75));
   } else {
-    const naturalDuration = ann.type === 'box' ? 1.4 : (ann.type === 'circle' ? 1.2 : 1.0);
+    const naturalDuration = ann.type === 'box' ? 1.2 : 1.0;
     effectiveDuration = Math.min(totalSlot, naturalDuration);
   }
 
@@ -470,7 +472,7 @@ export function getAnnotationProgress(ann, currentTime) {
   if (elapsed >= effectiveDuration) return 1;
 
   const t = elapsed / effectiveDuration;
-  // Natural pen stroke easing (smooth start and finish)
+  // Smooth human pen rhythm (gentle ease-in-out)
   return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
 }
 

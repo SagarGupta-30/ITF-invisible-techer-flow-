@@ -254,21 +254,29 @@ async function transcribeAudioWithWhisper(audioPath) {
     })).filter(w => w.word);
 
     let formattedTranscript = '';
-    if (words.length > 0) {
-      // High-precision phrase grouping: ~7 words per line with exact start and end timestamps
-      const CHUNK_SIZE = 7;
+    if (segments.length > 0 && words.length > 0) {
+      // Combine segment boundaries with inline word-level timestamps: [12.4s] word
+      formattedTranscript = segments.map(seg => {
+        const segWords = words.filter(w => w.start >= seg.start - 0.15 && w.end <= seg.end + 0.15);
+        const inlineWords = segWords.length > 0
+          ? segWords.map(w => `[${w.start.toFixed(1)}s] ${w.word}`).join(' ')
+          : seg.text;
+        return `Segment [${seg.start.toFixed(1)}s - ${seg.end.toFixed(1)}s]: ${inlineWords}`;
+      }).join('\n');
+    } else if (words.length > 0) {
+      const CHUNK_SIZE = 10;
       const phraseLines = [];
       for (let i = 0; i < words.length; i += CHUNK_SIZE) {
         const chunk = words.slice(i, i + CHUNK_SIZE);
         const chunkStart = chunk[0].start;
         const chunkEnd = chunk[chunk.length - 1].end;
-        const phrase = chunk.map(w => w.word).join(' ');
-        phraseLines.push(`[${chunkStart.toFixed(1)}s - ${chunkEnd.toFixed(1)}s]: "${phrase}"`);
+        const inlineWords = chunk.map(w => `[${w.start.toFixed(1)}s] ${w.word}`).join(' ');
+        phraseLines.push(`Segment [${chunkStart.toFixed(1)}s - ${chunkEnd.toFixed(1)}s]: ${inlineWords}`);
       }
       formattedTranscript = phraseLines.join('\n');
     } else {
       formattedTranscript = segments
-        .map(s => `[${s.start.toFixed(1)}s - ${s.end.toFixed(1)}s]: "${s.text}"`)
+        .map(s => `Segment [${s.start.toFixed(1)}s - ${s.end.toFixed(1)}s]: "${s.text}"`)
         .join('\n');
     }
 
@@ -329,10 +337,11 @@ Below is the exact speech transcription with high-precision spoken timestamps ex
 ${whisperData.formattedTranscript}
 
 CRITICAL INSTRUCTIONS:
-1. CONTINUOUS SPOKEN SYNC & BASELINE ALIGNMENT:
+1. WORD-LEVEL VOICE-TO-PEN SYNC & BASELINE ALIGNMENT:
+   - Set each "write" step's "start" to the exact word timestamp where the teacher begins saying that equation/value, and set "end" to the exact word timestamp where the teacher finishes saying that line!
    - Map spoken sentences continuously from 0.5s onward so there is NEVER an 8–10 second dead gap on the board while the teacher is speaking!
-   - For "highlight" and "underline" on the left question image: ONLY mark actual visible words or numbers at the exact moment the teacher speaks them (e.g. highlight "distance between" at x: 130..410 AND underline "points A (1, 2) and (4, 6)" at x: 415..780 on the exact same question text row y, with height: 24–32). NEVER place highlights on blank whitespace!
-   - Start writing the first solution step ("write") as soon as the teacher begins solving/calculating (typically around 25%–35% of the audio duration), and space each "write" action continuously across the spoken segments—NEVER bunch all "write" steps into the final 5 seconds!
+   - For "highlight" and "underline" on the left question image: ONLY mark actual visible words or numbers at the exact word timestamp the teacher speaks them (e.g. highlight "distance between" at x: 130..410 AND underline "points A (1, 2) and (4, 6)" at x: 415..780 on the exact same question text row y, with height: 24–32). NEVER place highlights on blank whitespace!
+   - Start writing the first solution step ("write") as soon as the teacher begins solving/calculating, and space each "write" action continuously across the spoken word timestamps—NEVER bunch all "write" steps into the final 5 seconds!
 2. CLEAN TEXTBOOK VARIABLES & UNICODE MATH (MANDATORY):
    - Cross-check Whisper's audio transcript against the uploaded question image so phonetic transcription slips (such as "x1, y1" transcribed as "a1, b1") are corrected to the exact symbols in the question (x₁, y₁, x₂, y₂).
    - ALWAYS render Unicode superscripts (² instead of ^2, ³ instead of ^3) and subscripts (₁, ₂).
@@ -435,7 +444,8 @@ Gemini Vision is temporarily unavailable, so you must choreograph the entire Sma
 - Place Phase 1 "highlight" / "underline" cues on the left question area (x: 80..320, y: 180..450) when the teacher reads the problem statement.
 - Only emit "diagram_motion" if the teacher actually describes physical motion; otherwise start derivations cleanly in the right solution area (x: 540, y: 260, incrementing y by 75 per line).
 - Frame the final spoken answer with "type": "box" (color: "#16A34A"). ONLY emit a "circle" action in the lower half of the slide (y: 560..860) if the teacher explicitly announces an MCQ option letter (e.g., "Option A/B/C/D"); if it is a subjective / worked-example problem with no MCQ options, DO NOT emit any "circle" action!
-- Lock every action's "start" and "end" timestamp to the exact spoken timestamps below, and set "totalDuration": ${totalAudioDuration}.
+- Set each "write" step's "start" to the exact word timestamp where the teacher begins saying that equation/value, and set "end" to the exact word timestamp where the teacher finishes saying that line.
+- Lock every action's "start" and "end" timestamp to the exact spoken word timestamps below, and set "totalDuration": ${totalAudioDuration}.
 
 GROUND-TRUTH WHISPER TIMESTAMPS:
 ${transcriptText}
