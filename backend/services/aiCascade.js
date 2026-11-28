@@ -352,7 +352,8 @@ CRITICAL INSTRUCTIONS:
 }
 
 /**
- * Tier 3: Groq Cascade (Whisper Large V3 Turbo + LLaMA Vision)
+ * Tier 3: Groq Cascade (Whisper Large V3 Turbo + LLaMA 3.3 70B Versatile)
+ * Transcript-driven whiteboard choreography when Gemini Vision is unavailable.
  */
 async function callGroq(imagePath, audioPath, whisperData = null) {
   const apiKey = process.env.GROQ_API_KEY;
@@ -362,245 +363,98 @@ async function callGroq(imagePath, audioPath, whisperData = null) {
 
   const groq = new Groq({ apiKey });
 
-  let transcriptSegments = whisperData?.segments;
-  let totalAudioDuration = whisperData?.totalAudioDuration;
-
-  if (!transcriptSegments || transcriptSegments.length === 0) {
-    console.log('[AI Cascade] Transcribing audio with Groq Whisper Large V3 Turbo...');
-    const transcription = await groq.audio.transcriptions.create({
-      file: fs.createReadStream(audioPath),
-      model: 'whisper-large-v3-turbo',
-      response_format: 'verbose_json',
-      timestamp_granularities: ['word', 'segment']
-    });
-
-    transcriptSegments = (transcription.segments || []).map(s => ({
-      start: Number(s.start),
-      end: Number(s.end),
-      text: (s.text || '').trim()
-    }));
-    totalAudioDuration = transcriptSegments.length > 0 
-      ? Math.ceil(transcriptSegments[transcriptSegments.length - 1].end) 
-      : null;
+  let activeWhisperData = whisperData;
+  if (!activeWhisperData || (!activeWhisperData.formattedTranscript && (!activeWhisperData.segments || activeWhisperData.segments.length === 0))) {
+    activeWhisperData = await transcribeAudioWithWhisper(audioPath);
   }
 
-  console.log(`[AI Cascade] Step B (Groq): Feeding ${transcriptSegments.length} timestamped speech segments to LLaMA 3.3 70B...`);
+  if (!activeWhisperData || (!activeWhisperData.formattedTranscript && (!activeWhisperData.segments || activeWhisperData.segments.length === 0))) {
+    throw new Error('Groq Whisper transcription produced no speech segments');
+  }
+
+  const transcriptText = activeWhisperData.formattedTranscript
+    || activeWhisperData.segments.map(s => `[${s.start.toFixed(1)}s - ${s.end.toFixed(1)}s]: "${s.text}"`).join('\n');
+  const totalAudioDuration = activeWhisperData.totalAudioDuration
+    || getAudioDurationInSeconds(audioPath)
+    || 55;
+
+  console.log(`[AI Cascade] Step B (Groq): Feeding Whisper transcript (${totalAudioDuration}s) to LLaMA 3.3 70B...`);
 
   const promptWithTranscription = `
 ${PEDAGOGY_SYSTEM_PROMPT}
 
-GROUND-TRUTH WHISPER TIMESTAMPS:
-Below is the exact speech transcription with ground-truth segment timestamps:
-${JSON.stringify(transcriptSegments, null, 2)}
+IMPORTANT — TRANSCRIPT-DRIVEN MODE (NO VISION INPUT):
+Gemini Vision is temporarily unavailable, so you must choreograph the entire SmartBoard lesson strictly from the teacher's spoken Whisper transcript below.
+- Extract the ACTUAL subject, topic, equations, numbers, intermediate steps, and final option letter/answer spoken by the teacher.
+- NEVER invent unrelated formulas or placeholder steps. Every "write" step must reflect the exact math/concepts spoken in the transcript.
+- Place Phase 1 "highlight" / "underline" cues on the left question area (x: 80..320, y: 180..450) when the teacher reads the problem statement.
+- Only emit "diagram_motion" if the teacher actually describes physical motion; otherwise start derivations cleanly in the right solution area (x: 540, y: 260, incrementing y by 75 per line).
+- Frame the final spoken answer with "type": "box" (color: "#16A34A") and circle the spoken final option letter in the lower half of the slide (y: 560..860) with "type": "circle".
+- Lock every action's "start" and "end" timestamp to the exact spoken timestamps below, and set "totalDuration": ${totalAudioDuration}.
 
-LOCK TIMESTAMPS:
-Every action's "start" and "end" timestamp MUST match the spoken segments above.
+GROUND-TRUTH WHISPER TIMESTAMPS:
+${transcriptText}
 `;
 
-  let chatCompletion;
-  try {
-    chatCompletion = await groq.chat.completions.create({
-      model: 'llama-3.3-70b-versatile',
-      messages: [
-        {
-          role: 'system',
-          content: 'You are an expert Physics teacher and whiteboard choreographing engine. Always return strictly valid JSON matching the schema.'
-        },
-        {
-          role: 'user',
-          content: promptWithTranscription
-        }
-      ],
-      response_format: { type: 'json_object' },
-      temperature: 0.2
-    });
-  } catch (groqChatErr) {
-    console.warn('[AI Cascade] Groq LLaMA 3.3 70B error:', groqChatErr.message);
-    throw groqChatErr;
+  const groqModels = [
+    'llama-3.3-70b-versatile',
+    'openai/gpt-oss-120b',
+    'qwen/qwen3.8-27b',
+    'openai/gpt-oss-20b'
+  ];
+
+  let chatCompletion = null;
+  let lastGroqErr = null;
+  for (const groqModel of groqModels) {
+    try {
+      chatCompletion = await groq.chat.completions.create({
+        model: groqModel,
+        messages: [
+          {
+            role: 'system',
+            content: 'You are an expert educator and whiteboard choreographing engine. Extract only the actual equations, numbers, and concepts spoken in the transcript. Always return strictly valid JSON matching the schema.'
+          },
+          {
+            role: 'user',
+            content: promptWithTranscription
+          }
+        ],
+        response_format: { type: 'json_object' },
+        temperature: 0.15
+      });
+      if (chatCompletion?.choices?.[0]?.message?.content) {
+        console.log(`[AI Cascade] Groq Tier 3 succeeded using model: ${groqModel}`);
+        break;
+      }
+    } catch (groqChatErr) {
+      console.warn(`[AI Cascade] Groq model ${groqModel} failed:`, groqChatErr.message);
+      lastGroqErr = groqChatErr;
+    }
+  }
+
+  if (!chatCompletion) {
+    throw lastGroqErr || new Error('All Groq Tier 3 chat models failed');
   }
 
   const rawJson = chatCompletion.choices?.[0]?.message?.content;
-  const parsed = JSON.parse(rawJson);
+  if (!rawJson) {
+    throw new Error('Empty response from Groq LLaMA 3.3 70B');
+  }
 
-  const targetDuration = parsed.totalDuration || totalAudioDuration || 55;
+  const parsed = JSON.parse(rawJson);
+  const targetDuration = totalAudioDuration || parsed.totalDuration || 55;
   return {
     title: parsed.title || 'SmartBoard Lesson',
-    topic: parsed.topic || 'Physics Problem',
+    topic: parsed.topic || 'Concept Explanation',
     totalDuration: targetDuration,
     actions: normalizeActions(parsed.actions || [], targetDuration, true)
   };
 }
 
 /**
- * Tier 4: Graceful Offline Failsafe Timeline
- */
-function getOfflineFailsafe(imagePath, audioPath = null) {
-  const baseName = path.parse(imagePath).name;
-  const audioDuration = audioPath ? getAudioDurationInSeconds(audioPath) : null;
-  const targetDuration = audioDuration || 55;
-
-  const rawActions = [
-    // Phase 1: Understand Question (0s - 14s)
-    {
-      id: 'step-1-highlight',
-      phase: 1,
-      type: 'highlight',
-      title: 'Highlight Initial Rest Condition',
-      start: 2.5,
-      end: 5.5,
-      x: 250,
-      y: 240,
-      width: 190,
-      height: 38,
-      color: 'rgba(253, 224, 71, 0.45)'
-    },
-    {
-      id: 'step-2-underline',
-      phase: 1,
-      type: 'underline',
-      title: 'Underline Given Displacement Formula',
-      start: 6.0,
-      end: 9.5,
-      x: 88,
-      y: 375,
-      width: 170,
-      height: 10,
-      color: '#EF4444'
-    },
-    {
-      id: 'step-3-highlight',
-      phase: 1,
-      type: 'highlight',
-      title: 'Highlight Target Question',
-      start: 10.0,
-      end: 13.5,
-      x: 195,
-      y: 440,
-      width: 250,
-      height: 38,
-      color: 'rgba(253, 224, 71, 0.45)'
-    },
-
-    // Phase 2: Visualize with Diagram First (14s - 22s)
-    {
-      id: 'step-4-diagram',
-      phase: 2,
-      type: 'diagram_motion',
-      title: 'Sketch 1D Motion Track & Endpoints',
-      start: 14.5,
-      end: 21.5,
-      x: 545,
-      y: 250,
-      width: 330,
-      height: 110,
-      startLabel: 't = 0, v = 0 (Rest)',
-      endLabel: 't = ?, v = 0 (Stops again)',
-      motionLabel: 'Forward Motion s(t) ──▶',
-      trackColor: '#64748B',
-      particleColor: '#0284C7',
-      arrowColor: '#D97706'
-    },
-
-    // Phase 3: Step-by-Step Derivation & Answer (22s - 55s)
-    {
-      id: 'step-5-write',
-      phase: 3,
-      type: 'write',
-      title: 'Differentiate for Velocity: v = ds/dt',
-      start: 22.5,
-      end: 28.5,
-      x: 545,
-      y: 340,
-      color: '#0284C7',
-      text: 'v = ds/dt = d/dt (6t² - t³)'
-    },
-    {
-      id: 'step-6-write',
-      phase: 3,
-      type: 'write',
-      title: 'Evaluate Derivative Expression',
-      start: 29.0,
-      end: 34.5,
-      x: 545,
-      y: 410,
-      color: '#1E3A8A',
-      text: '⟹ v(t) = 12t - 3t²'
-    },
-    {
-      id: 'step-7-write',
-      phase: 3,
-      type: 'write',
-      title: 'Set Velocity Equal to Zero',
-      start: 35.0,
-      end: 40.5,
-      x: 545,
-      y: 480,
-      color: '#475569',
-      text: 'For zero velocity, set 12t - 3t² = 0'
-    },
-    {
-      id: 'step-8-write',
-      phase: 3,
-      type: 'write',
-      title: 'Factorize & Solve Roots',
-      start: 41.0,
-      end: 46.5,
-      x: 545,
-      y: 550,
-      color: '#1E3A8A',
-      text: '3t(4 - t) = 0  ⟹  t = 0  or  t = 4 s'
-    },
-    {
-      id: 'step-9-write',
-      phase: 3,
-      type: 'write',
-      title: 'Conclude Final Answer',
-      start: 47.0,
-      end: 49.5,
-      x: 545,
-      y: 625,
-      color: '#059669',
-      text: 'Ans:  t = 4 s  ✓'
-    },
-    {
-      id: 'step-10-box',
-      phase: 3,
-      type: 'box',
-      title: 'Box Answer (t = 4 s)',
-      start: 49.5,
-      end: 51.5,
-      x: 535,
-      y: 595,
-      width: 135,
-      height: 60,
-      color: '#059669'
-    },
-    {
-      id: 'step-11-circle',
-      phase: 3,
-      type: 'circle',
-      title: 'Circle Option (B)',
-      start: 52.0,
-      end: 54.5,
-      x: 275,
-      y: 555,
-      radiusX: 85,
-      radiusY: 42,
-      color: '#16A34A'
-    }
-  ];
-
-  return {
-    title: baseName ? `${baseName} • SmartBoard Lesson` : 'Kinematics • Question 04',
-    topic: 'Physics Kinematics',
-    totalDuration: targetDuration,
-    actions: normalizeActions(rawActions, targetDuration)
-  };
-}
-
-/**
  * MASTER CASCADE FUNCTION: Layer 2 of Zero-Limit Architecture
- * Tries Tier 1 (gemini-2.5-flash) -> Tier 2 (gemini-2.5-flash-lite) -> Tier 3 (Groq Whisper+LLaMA) -> Tier 4 (Offline)
+ * Tries Tier 1 (gemini-2.5-flash) -> Tier 2 (gemini-2.5-flash-lite) -> Tier 3 (Groq Whisper+LLaMA)
+ * Throws HTTP 503 if all AI tiers fail (never returns hardcoded fake lessons).
  */
 export async function generateTeacherFlow({ imagePath, imageMimeType, audioPath, audioMimeType }) {
   // Step A: Extract exact speech transcription & timestamps via Whisper if available
@@ -642,15 +496,15 @@ export async function generateTeacherFlow({ imagePath, imageMimeType, audioPath,
   }
 
   // -------------------------------------------------------------
-  // TIER 3: Groq Free Backup (Whisper Large V3 Turbo + LLaMA)
+  // TIER 3: Groq Transcript-Driven Backup (Whisper + LLaMA 3.3 70B)
   // -------------------------------------------------------------
   if (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.trim() !== '') {
     try {
-      console.log('[AI Cascade] Attempting Tier 3: Groq (Whisper + LLaMA)...');
+      console.log('[AI Cascade] Attempting Tier 3: Groq (Whisper + LLaMA 3.3 70B)...');
       const result = await callGroq(imagePath, audioPath, whisperData);
       return {
         ...result,
-        source: 'groq-whisper-llama-fallback',
+        source: 'groq-whisper-llama',
         isWhisperAnchored: true
       };
     } catch (tier3Err) {
@@ -659,13 +513,9 @@ export async function generateTeacherFlow({ imagePath, imageMimeType, audioPath,
   }
 
   // -------------------------------------------------------------
-  // TIER 4: Graceful Offline Failsafe (Zero-Crash Guarantee)
+  // ALL TIERS FAILED: Return clean 503 error (never fake Kinematics)
   // -------------------------------------------------------------
-  console.log('[AI Cascade] Falling back to Tier 4: offline-fallback smart timeline...');
-  const result = getOfflineFailsafe(imagePath, audioPath);
-  return {
-    ...result,
-    source: 'offline-fallback',
-    isWhisperAnchored: false
-  };
+  const err = new Error('AI service temporarily busy, please click Generate again');
+  err.status = 503;
+  throw err;
 }

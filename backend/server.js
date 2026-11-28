@@ -5,7 +5,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import lessonRoutes from './routes/lessonRoutes.js';
 import { uploadDir } from './middleware/upload.js';
-import { connectDB } from './config/db.js';
+import { connectDB, isDbConnected } from './config/db.js';
+import Lesson from './models/Lesson.js';
 
 // Load environment variables
 dotenv.config();
@@ -20,8 +21,33 @@ const HOST = process.env.NODE_ENV === 'production' ? '0.0.0.0' : (process.env.HO
 // Enable reverse proxy support (e.g. Render / Heroku / Cloudflare SSL)
 app.set('trust proxy', 1);
 
+// Purge any stale fallback or mismatched kinematics cache entries from MongoDB on startup
+async function purgeStaleFallbackCache() {
+  if (!isDbConnected()) return;
+  try {
+    const fallbackRes = await Lesson.deleteMany({ source: /fallback/i });
+    const kinematicsRes = await Lesson.deleteMany({
+      'actions.text': /v\s*=\s*ds\/dt/i,
+      topic: { $not: /kinematics/i },
+      title: { $not: /kinematics/i }
+    });
+    const purged = (fallbackRes.deletedCount || 0) + (kinematicsRes.deletedCount || 0);
+    if (purged > 0) {
+      console.log(`🧹 Purged ${purged} stale fallback/kinematics cache entries from MongoDB`);
+    } else {
+      console.log('🧹 MongoDB cache clean (0 stale fallback entries found)');
+    }
+  } catch (err) {
+    console.warn('⚠️ Failed to purge stale fallback cache:', err.message);
+  }
+}
+
 // Connect to MongoDB Atlas (with graceful in-memory fallback)
-connectDB();
+connectDB().then((connected) => {
+  if (connected) {
+    purgeStaleFallbackCache();
+  }
+});
 
 // Dynamic CORS configuration supporting Vercel and local development
 const defaultAllowedOrigins = [

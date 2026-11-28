@@ -7,6 +7,14 @@ import Lesson from '../models/Lesson.js';
 import { isDbConnected } from '../config/db.js';
 import { generateTeacherFlow } from '../services/aiCascade.js';
 
+const REAL_AI_SOURCES = new Set([
+  'gemini-2.5-flash-whisper',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash-lite-whisper',
+  'groq-whisper-llama'
+]);
+
 const router = express.Router();
 
 // Resilient In-Memory Fallback Cache when MongoDB is offline
@@ -33,8 +41,7 @@ router.get('/health', (req, res) => {
     tierStatus: {
       tier1: geminiConfigured ? "gemini-2.5-flash (Active)" : "Offline (No API Key)",
       tier2: geminiConfigured ? "gemini-2.5-flash-lite (Active)" : "Offline (No API Key)",
-      tier3: groqConfigured ? "groq-whisper-llama (Active)" : "Offline (No API Key)",
-      tier4: "offline-fallback (Always Ready)"
+      tier3: groqConfigured ? "groq-whisper-llama (Active)" : "Offline (No API Key)"
     },
     timestamp: new Date().toISOString()
   });
@@ -209,6 +216,12 @@ router.post('/generate', uploadLessonFiles, async (req, res, next) => {
       cachedLesson = inMemoryCache.get(contentHash);
     }
 
+    // Ignore any stale fallback entry that might still exist
+    if (cachedLesson && !REAL_AI_SOURCES.has(cachedLesson.source)) {
+      console.log(`[POST /api/generate] Ignoring non-AI cached entry (${cachedLesson.source}) for hash ${contentHash}`);
+      cachedLesson = null;
+    }
+
     // If Found in Layer 1 Cache: Refresh file URLs to newly uploaded files and return immediately (<20ms, 0 AI calls)
     if (cachedLesson) {
       console.log(`[POST /api/generate] Layer 1 Cache hit for hash ${contentHash}. Refreshing file URLs on disk...`);
@@ -269,21 +282,31 @@ router.post('/generate', uploadLessonFiles, async (req, res, next) => {
       imageUrl,
       audioUrl,
       imageDataUrl,
-      source: generatedFlow.source || "mock-backend-core",
+      source: generatedFlow.source,
       totalDuration: generatedFlow.totalDuration || 55,
       actions: generatedFlow.actions || [],
       createdAt: new Date()
     };
 
+    const isCacheableAI = REAL_AI_SOURCES.has(generatedFlow.source);
     let savedLesson = null;
-    if (isDbConnected()) {
-      savedLesson = await Lesson.create(lessonData);
+
+    if (isCacheableAI) {
+      if (isDbConnected()) {
+        savedLesson = await Lesson.create(lessonData);
+      } else {
+        savedLesson = {
+          _id: `mem-${Date.now()}`,
+          ...lessonData
+        };
+        inMemoryCache.set(contentHash, savedLesson);
+      }
     } else {
+      console.warn(`[POST /api/generate] Skipping cache save for non-standard source: ${generatedFlow.source}`);
       savedLesson = {
-        _id: `mem-${Date.now()}`,
+        _id: `nocache-${Date.now()}`,
         ...lessonData
       };
-      inMemoryCache.set(contentHash, savedLesson);
     }
 
     const resObj = savedLesson.toObject ? savedLesson.toObject() : savedLesson;
