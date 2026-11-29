@@ -263,9 +263,28 @@ router.post('/verify-otp', async (req, res) => {
   }
 });
 
+function normalizeMobile(raw = '') {
+  // Strip spaces, dashes, parentheses
+  let cleaned = String(raw).trim().replace(/[\s\-()]/g, '');
+  // Remove any leading zeros
+  cleaned = cleaned.replace(/^0+/, '');
+  // If no leading '+', assume Indian number and prepend +91 when 10 digits
+  if (!cleaned.startsWith('+')) {
+    if (/^\d{10}$/.test(cleaned)) {
+      cleaned = '+91' + cleaned;
+    }
+  }
+  // Ensure it starts with '+' and contains only digits thereafter (10-15 digits total)
+  if (!/^\+\d{10,15}$/.test(cleaned)) {
+    // Return as‑is; validation will reject invalid formats later
+    return cleaned;
+  }
+  return cleaned;
+}
+
 function signUserToken(user) {
   return jwt.sign(
-    { id: String(user._id), email: user.email, name: user.name },
+    { id: String(user._id), userNumber: user.userNumber, email: user.email, name: user.name },
     JWT_SECRET,
     { expiresIn: '7d' }
   );
@@ -277,11 +296,12 @@ function signUserToken(user) {
 router.post('/register', async (req, res) => {
   try {
     const { name, email, password } = req.body || {};
-    if (!name || !String(name).trim()) {
-      return res.status(400).json({ error: 'Name is required.' });
+    const cleanName = String(name || '').trim();
+    if (cleanName.length < 2) {
+      return res.status(400).json({ error: 'Name must be at least 2 characters.' });
     }
     const cleanEmail = String(email || '').trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ error: 'Valid email address is required.' });
     }
     if (!password || String(password).length < 6) {
@@ -290,24 +310,41 @@ router.post('/register', async (req, res) => {
 
     const existing = await User.findOne({ email: cleanEmail });
     if (existing) {
-      return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
+      return res.status(409).json({
+        error: 'An account with this email already exists. Please log in.'
+      });
     }
 
     const passwordHash = await bcrypt.hash(String(password), 10);
-    const user = await User.create({
-      name: String(name).trim(),
-      email: cleanEmail,
-      passwordHash,
-      provider: 'local'
-    });
+    let user = null;
+    let nextNumber = (await User.countDocuments()) + 1;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        user = await User.create({
+          userNumber: nextNumber + attempt,
+          name: cleanName,
+          email: cleanEmail,
+          passwordHash,
+          provider: 'local'
+        });
+        break;
+      } catch (createErr) {
+        if (createErr?.code === 11000 && createErr?.keyPattern?.userNumber && attempt < 4) {
+          continue;
+        }
+        throw createErr;
+      }
+    }
 
     const token = signUserToken(user);
     return res.status(201).json({
       token,
       user: {
         id: String(user._id),
+        userNumber: user.userNumber,
         name: user.name,
         email: user.email,
+        mobile: user.mobile,
         provider: 'local'
       }
     });
@@ -322,20 +359,24 @@ router.post('/register', async (req, res) => {
  */
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body || {};
-    const cleanEmail = String(email || '').trim().toLowerCase();
+    const { email, identifier, password } = req.body || {};
+    const cleanEmail = String(email || identifier || '').trim().toLowerCase();
     if (!cleanEmail || !password) {
       return res.status(400).json({ error: 'Email and password are required.' });
     }
 
     const user = await User.findOne({ email: cleanEmail });
     if (!user || !user.passwordHash) {
-      return res.status(401).json({ error: 'Invalid email or password.' });
+      return res.status(401).json({
+        error: 'Invalid credentials. Please check your email and password.'
+      });
     }
 
     const isMatch = await bcrypt.compare(String(password), user.passwordHash);
     if (!isMatch) {
-      return res.status(401).json({ error: 'Invalid email or password.' });
+      return res.status(401).json({
+        error: 'Invalid credentials. Please check your email and password.'
+      });
     }
 
     const token = signUserToken(user);
@@ -343,8 +384,10 @@ router.post('/login', async (req, res) => {
       token,
       user: {
         id: String(user._id),
+        userNumber: user.userNumber,
         name: user.name,
         email: user.email,
+        mobile: user.mobile,
         provider: user.provider
       }
     });
@@ -355,53 +398,12 @@ router.post('/login', async (req, res) => {
 });
 
 /**
- * POST /api/auth/google
- * Verifies real Google Identity Services ID token (credential)
+ * POST /api/auth/google (Disabled)
  */
-router.post('/google', async (req, res) => {
-  try {
-    const { credential } = req.body || {};
-    if (!credential) {
-      return res.status(400).json({ error: 'Google credential token is required.' });
-    }
-
-    const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
-    if (!verifyRes.ok) {
-      return res.status(401).json({ error: 'Invalid Google credential token.' });
-    }
-    const payload = await verifyRes.json();
-    if (!payload?.email || payload.email_verified === 'false') {
-      return res.status(401).json({ error: 'Google account email is not verified.' });
-    }
-
-    const cleanEmail = String(payload.email).trim().toLowerCase();
-    let user = await User.findOne({ email: cleanEmail });
-    if (!user) {
-      user = await User.create({
-        name: payload.name || cleanEmail.split('@')[0],
-        email: cleanEmail,
-        googleId: payload.sub || null,
-        provider: 'google'
-      });
-    } else if (!user.googleId && payload.sub) {
-      user.googleId = payload.sub;
-      await user.save();
-    }
-
-    const token = signUserToken(user);
-    return res.status(200).json({
-      token,
-      user: {
-        id: String(user._id),
-        name: user.name,
-        email: user.email,
-        provider: user.provider
-      }
-    });
-  } catch (err) {
-    console.error('[Auth] google error:', err);
-    return res.status(500).json({ error: 'Google authentication failed.' });
-  }
+router.post('/google', (_req, res) => {
+  return res.status(403).json({
+    error: 'Google sign-in is disabled. Please sign up or log in with your email and password.'
+  });
 });
 
 /**

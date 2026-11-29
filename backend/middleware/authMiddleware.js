@@ -1,5 +1,8 @@
 import jwt from 'jsonwebtoken';
 
+if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
+  throw new Error('JWT_SECRET must be set in production');
+}
 export const JWT_SECRET = process.env.JWT_SECRET || 'itf_studio_dev_secret_change_in_prod';
 
 function extractBearerToken(req) {

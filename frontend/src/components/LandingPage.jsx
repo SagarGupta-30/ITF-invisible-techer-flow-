@@ -117,10 +117,12 @@ export default function LandingPage({
     user?.id === 'guest';
   const [guestUses, setGuestUses] = useState(() => Number(localStorage.getItem('itf_guest_uses') || 0));
   const [showSignUpGate, setShowSignUpGate] = useState(false);
-  // Seed recentLessons from localStorage immediately (instant render), then merge backend lessons
+  const recentKey = user?.id ? `itf_recent_lessons_${user.id}` : 'itf_recent_lessons';
+
+  // Seed recentLessons from user-scoped localStorage immediately (instant render), then merge backend lessons
   const [recentLessons, setRecentLessons] = useState(() => {
     try {
-      const saved = localStorage.getItem('itf_recent_lessons');
+      const saved = localStorage.getItem(recentKey);
       return saved ? JSON.parse(saved) : [];
     } catch { return []; }
   });

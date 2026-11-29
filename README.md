@@ -233,5 +233,12 @@ The SmartBoard output player features real-time canvas capture synchronized with
 
 ---
 
+## 🔐 Authentication & Per-User Data Isolation
+- **Email/Mobile + Password Auth:** Users register with `name`, `email`, normalized `mobile` (E.164 format, defaulting 10-digit Indian numbers to `+91XXXXXXXXXX`), and `password` (`bcryptjs` hashed), receiving a signed JWT (`JWT_SECRET` required in production).
+- **Login:** Supports signing in with either `email` or `mobile` (`identifier`) + `password`.
+- **Per-User Lesson Scoping:** Lesson endpoints (`/api/lessons`, `/api/projects`, `/api/generate`) are protected by `requireAuth` and scoped strictly to `userId`, with client-side session and cached lesson cleanup on logout or `401`.
+
+---
+
 ## 📄 License
 MIT License. Built for Physics Wallah EdTech Innovation.

@@ -2,9 +2,18 @@ import mongoose from 'mongoose';
 
 const lessonSchema = new mongoose.Schema({
   userId: {
-    type: String,
-    default: null,
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true,
     index: true
+  },
+  ownerEmail: {
+    type: String,
+    default: ''
+  },
+  userNumber: {
+    type: Number,
+    default: null
   },
   contentHash: {
     type: String,

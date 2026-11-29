@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Smartphone,
+  Phone,
   ArrowRight,
   CheckCircle2,
   ShieldCheck,
@@ -56,13 +57,14 @@ function persistSession(user) {
 export default function AuthPage({ onAuthSuccess }) {
   const [authTab, setAuthTab] = useState('signup'); // 'signup' | 'login'
   const [method, setMethod] = useState('email'); // 'email' | 'mobile'
-  const [emailSubMode, setEmailSubMode] = useState('otp'); // 'otp' | 'password'
+  const [emailSubMode, setEmailSubMode] = useState('password'); // 'otp' | 'password'
   const [error, setError] = useState(null);
   const [shakeOtp, setShakeOtp] = useState(false);
 
   // Email state
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
@@ -81,11 +83,7 @@ export default function AuthPage({ onAuthSuccess }) {
   const [demoToastOtp, setDemoToastOtp] = useState(null);
   const otpInputRefs = useRef([]);
 
-  // Google Chooser Modal state
-  const [showGoogleModal, setShowGoogleModal] = useState(false);
-  const [customGoogleMode, setCustomGoogleMode] = useState(false);
-  const [googleName, setGoogleName] = useState('');
-  const [googleEmail, setGoogleEmail] = useState('');
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   useEffect(() => {
     if (resendTimer <= 0) return;
@@ -95,55 +93,53 @@ export default function AuthPage({ onAuthSuccess }) {
     return () => clearInterval(t);
   }, [resendTimer]);
 
-  const registeredGoogleAccounts = readRegisteredUsers().filter((u) => u.provider === 'Google');
-  const googleOptions = registeredGoogleAccounts.map((u) => ({ name: u.name, email: u.email }));
-
-  const completeAuth = (userObj, isNewSignUp) => {
-    saveRegisteredUser(userObj);
-    persistSession(userObj);
-    onAuthSuccess(userObj, isNewSignUp);
-  };
-
-  const triggerOtpShake = () => {
-    setShakeOtp(true);
-    setTimeout(() => setShakeOtp(false), 500);
-  };
-
-  const resetOtpFlow = () => {
-    setOtpActiveChannel(null);
-    setOtpDigits(['', '', '', '', '', '']);
-    setDemoToastOtp(null);
-    setResendTimer(0);
+  // 1. Real Google Identity Services Sign-In Handler
+  const handleGoogleSignIn = () => {
     setError(null);
-  };
-
-  // 1. Google Sign-In Handler
-  const handleSelectGoogleAccount = (account) => {
-    const cleanName = (account.name || '').trim();
-    const cleanEmail = (account.email || '').trim().toLowerCase();
-    if (!cleanName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError('Please enter a valid name and Google email address.');
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      setError('Google Sign-In is not configured (missing VITE_GOOGLE_CLIENT_ID). Please sign in with Email or Mobile + Password.');
+      return;
+    }
+    if (!window.google?.accounts?.id) {
+      setError('Google Identity Services script is not loaded. Please check your connection or use Email/Mobile + Password.');
       return;
     }
 
-    const existing = readRegisteredUsers().find(
-      (u) => u.email && u.email.toLowerCase() === cleanEmail
-    );
-    const userObj = existing
-      ? { ...existing, name: cleanName, provider: 'Google' }
-      : {
-        id: `usr-google-${Date.now()}`,
-        name: cleanName,
-        email: cleanEmail,
-        phone: '',
-        provider: 'Google',
-        avatar: '',
-        createdAt: new Date().toISOString()
-      };
-
-    setShowGoogleModal(false);
-    setError(null);
-    completeAuth(userObj, !existing);
+    setGoogleLoading(true);
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: async (response) => {
+        try {
+          if (!response?.credential) {
+            setError('Google authentication did not return a credential token.');
+            return;
+          }
+          const res = await fetch(`${API_BASE_URL}/api/auth/google`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ credential: response.credential })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data?.token || !data?.user) {
+            setError(data?.error || 'Google authentication failed.');
+            return;
+          }
+          localStorage.setItem('itf_token', data.token);
+          persistSession(data.user);
+          onAuthSuccess(data.user, false);
+        } catch {
+          setError('Unable to reach authentication server for Google Sign-In.');
+        } finally {
+          setGoogleLoading(false);
+        }
+      }
+    });
+    window.google.accounts.id.prompt((notification) => {
+      if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
+        setGoogleLoading(false);
+      }
+    });
   };
 
   // 2. Send Dynamic OTP (Email or Mobile)
@@ -310,25 +306,26 @@ export default function AuthPage({ onAuthSuccess }) {
     e.preventDefault();
     setError(null);
 
-    const trimmedEmail = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (authTab === 'signup' && fullName.trim().length < 2) {
+      setError('Please enter your full name (at least 2 characters).');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setError('Please enter a valid email address.');
       return;
     }
+
     if (password.length < 6) {
       setError('Password must be at least 6 characters.');
-      return;
-    }
-    if (authTab === 'signup' && !fullName.trim()) {
-      setError('Please enter your full name.');
       return;
     }
 
     try {
       const endpoint = authTab === 'signup' ? '/api/auth/register' : '/api/auth/login';
       const payload = authTab === 'signup'
-        ? { name: fullName.trim(), email: trimmedEmail, password }
-        : { email: trimmedEmail, password };
+        ? { name: fullName.trim(), email: cleanEmail, password }
+        : { email: cleanEmail, password };
 
       const res = await fetch(`${API_BASE_URL}${endpoint}`, {
         method: 'POST',
@@ -338,15 +335,15 @@ export default function AuthPage({ onAuthSuccess }) {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data?.token || !data?.user) {
-        setError(data?.error || 'Authentication failed. Please check your credentials.');
+        setError(data?.error || data?.message || `HTTP ${res.status}: ${res.statusText || 'Request failed'}`);
         return;
       }
 
       localStorage.setItem('itf_token', data.token);
       persistSession(data.user);
       onAuthSuccess(data.user, authTab === 'signup');
-    } catch {
-      setError('Unable to reach authentication server. Please try again.');
+    } catch (err) {
+      setError(err?.message || 'Unable to reach authentication server. Please try again.');
     }
   };
 
@@ -451,26 +448,6 @@ export default function AuthPage({ onAuthSuccess }) {
             </p>
           </div>
 
-          {/* Guest Access for Reviewers */}
-          <div className="mt-10 pt-6 border-t border-slate-800/80">
-            <button
-              type="button"
-              onClick={handleGuestAccess}
-              disabled={guestTrialExhausted}
-              className={`w-full py-3 px-4 rounded-xl border text-xs font-semibold transition-all flex items-center justify-center gap-2 ${guestTrialExhausted
-                ? 'bg-slate-900/50 border-slate-800 text-slate-500 cursor-not-allowed'
-                : 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/80 hover:border-indigo-500/40 text-slate-300 hover:text-white'
-                }`}
-            >
-              <ShieldCheck className={`w-4 h-4 ${guestTrialExhausted ? 'text-slate-600' : 'text-amber-400'}`} />
-              <span>
-                {guestTrialExhausted
-                  ? 'Guest Trial Used — Sign Up Free Above'
-                  : 'Quick Demo Access (Guest • 1 Free Lesson)'}
-              </span>
-              {!guestTrialExhausted && <ArrowRight className="w-3.5 h-3.5" />}
-            </button>
-          </div>
         </div>
 
         {/* RIGHT AUTH CARD */}
@@ -510,68 +487,10 @@ export default function AuthPage({ onAuthSuccess }) {
               {authTab === 'signup' ? 'Create your Educator Account' : 'Welcome Back'}
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              Choose Google, Mobile, or Email to get started.
+              {authTab === 'signup'
+                ? 'Sign up with your Full Name, Email (Gmail), and Password.'
+                : 'Log in with your Email (Gmail) and Password.'}
             </p>
-          </div>
-
-          {/* 1. Continue with Google */}
-          <button
-            type="button"
-            onClick={() => {
-              setError(null);
-              setCustomGoogleMode(false);
-              setShowGoogleModal(true);
-            }}
-            className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-semibold text-sm transition-all flex items-center justify-center gap-3 shadow-md mb-5"
-          >
-            <svg className="w-5 h-5" viewBox="0 0 24 24">
-              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
-              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
-              <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
-              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
-            </svg>
-            <span>Continue with Google</span>
-          </button>
-
-          {/* Divider */}
-          <div className="relative flex items-center justify-center mb-5">
-            <div className="border-t border-slate-800 w-full" />
-            <span className="bg-[#151E32] px-3 text-[11px] uppercase tracking-wider font-semibold text-slate-500 shrink-0">
-              or continue with
-            </span>
-            <div className="border-t border-slate-800 w-full" />
-          </div>
-
-          {/* Clean 2-Tab Method Switcher: Email | Mobile OTP (+91) */}
-          <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-900/80 border border-slate-800 mb-5">
-            <button
-              type="button"
-              onClick={() => {
-                setMethod('email');
-                resetOtpFlow();
-              }}
-              className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${method === 'email'
-                ? 'bg-slate-800 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-                }`}
-            >
-              <Mail className="w-4 h-4" />
-              <span>Email</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMethod('mobile');
-                resetOtpFlow();
-              }}
-              className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${method === 'mobile'
-                ? 'bg-slate-800 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-                }`}
-            >
-              <Smartphone className="w-4 h-4" />
-              <span>Mobile OTP (+91)</span>
-            </button>
           </div>
 
           {/* Error Banner */}
@@ -697,19 +616,38 @@ export default function AuthPage({ onAuthSuccess }) {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Email Address
+                    {authTab === 'signup' ? 'Email Address' : 'Email or Mobile Number'}
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
-                      type="email"
+                      type={authTab === 'signup' ? 'email' : 'text'}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
+                      placeholder={authTab === 'signup' ? 'you@example.com' : 'you@example.com or +91 9876543210'}
                       className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
                     />
                   </div>
                 </div>
+
+                {authTab === 'signup' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Mobile Number
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="tel"
+                        autoComplete="tel"
+                        value={mobile}
+                        onChange={(e) => setMobile(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex justify-end">
                   <button
@@ -764,15 +702,15 @@ export default function AuthPage({ onAuthSuccess }) {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Email Address
+                    {authTab === 'signup' ? 'Email Address' : 'Email or Mobile Number'}
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
-                      type="email"
+                      type={authTab === 'signup' ? 'email' : 'text'}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
+                      placeholder={authTab === 'signup' ? 'you@example.com' : 'you@example.com or +91 9876543210'}
                       className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
                     />
                   </div>
@@ -802,24 +740,11 @@ export default function AuthPage({ onAuthSuccess }) {
                   </div>
                 </div>
 
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEmailSubMode('otp');
-                      setError(null);
-                    }}
-                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300 transition-colors"
-                  >
-                    Use Email OTP instead
-                  </button>
-                </div>
-
                 <button
                   type="submit"
                   className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
                 >
-                  <span>{authTab === 'signup' ? 'Create Account' : 'Sign In'}</span>
+                  <span>{authTab === 'signup' ? 'Create Account' : 'Log In'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
@@ -892,119 +817,6 @@ export default function AuthPage({ onAuthSuccess }) {
           )}
         </div>
       </div>
-
-      {/* GOOGLE ACCOUNT CHOOSER MODAL */}
-      {showGoogleModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md relative overflow-hidden rounded-2xl border border-white/20 shadow-[0_25px_70px_rgba(0,0,0,0.75)] animate-in fade-in zoom-in-95 duration-150">
-            {/* Animated welcome GIF background */}
-            <img
-              src="/welcome.gif"
-              alt=""
-              aria-hidden="true"
-              className="absolute inset-0 w-full h-full object-cover object-center opacity-45 pointer-events-none select-none z-0"
-            />
-            {/* Readability scrim over GIF */}
-            <div className="absolute inset-0 bg-gradient-to-b from-[#070c1e]/80 via-[#0a122b]/75 to-[#060a18]/88 backdrop-blur-[2px] pointer-events-none z-0" />
-
-            {/* Modal content */}
-            <div className="relative z-10 p-6">
-              <button
-                type="button"
-                onClick={() => setShowGoogleModal(false)}
-                className="absolute right-4 top-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10"
-              >
-                <X className="w-4 h-4" />
-              </button>
-
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center shrink-0">
-                  <svg className="w-5 h-5" viewBox="0 0 24 24">
-                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
-                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
-                    <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
-                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white drop-shadow-sm">Choose a Google Account</h3>
-                  <p className="text-xs text-slate-300 drop-shadow-sm">to continue to ITF SmartBoard Studio</p>
-                </div>
-              </div>
-
-            {!customGoogleMode ? (
-              <div className="space-y-2.5">
-                {googleOptions.map((acct) => (
-                  <button
-                    key={acct.email}
-                    type="button"
-                    onClick={() => handleSelectGoogleAccount(acct)}
-                    className="w-full p-3 rounded-xl bg-[#080e24]/72 hover:bg-[#0d1738]/88 backdrop-blur-md border border-white/20 hover:border-indigo-500/50 flex items-center gap-3 text-left transition-all"
-                  >
-                    <div className="w-9 h-9 rounded-full bg-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0">
-                      {acct.name.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-white truncate">{acct.name}</div>
-                      <div className="text-xs text-slate-400 truncate">{acct.email}</div>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-500" />
-                  </button>
-                ))}
-
-                <button
-                  type="button"
-                  onClick={() => setCustomGoogleMode(true)}
-                  className="w-full p-3 rounded-xl bg-[#080e24]/60 hover:bg-[#0d1738]/80 backdrop-blur-md border border-dashed border-white/20 text-xs font-semibold text-indigo-300 flex items-center justify-center gap-2 transition-all"
-                >
-                  <User className="w-4 h-4" />
-                  <span>Use another Google account</span>
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">Google Display Name</label>
-                  <input
-                    type="text"
-                    value={googleName}
-                    onChange={(e) => setGoogleName(e.target.value)}
-                    placeholder="Your Full Name"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">Gmail Address</label>
-                  <input
-                    type="email"
-                    value={googleEmail}
-                    onChange={(e) => setGoogleEmail(e.target.value)}
-                    placeholder="name@gmail.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-                <div className="flex gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setCustomGoogleMode(false)}
-                    className="px-4 py-2.5 rounded-xl bg-slate-800 text-xs font-semibold text-slate-300 hover:text-white"
-                  >
-                    Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectGoogleAccount({ name: googleName, email: googleEmail })}
-                    className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white"
-                  >
-                    Continue with Google
-                  </button>
-                </div>
-              </div>
-            )}
-            </div>{/* end relative z-10 */}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -85,6 +85,9 @@ export default function App() {
 
   const handleLogout = () => {
     try {
+      if (user?.id) {
+        localStorage.removeItem(`itf_recent_lessons_${user.id}`);
+      }
       localStorage.removeItem('itf_token');
       localStorage.removeItem('itf_current_user');
       localStorage.removeItem('itf_recent_lessons');

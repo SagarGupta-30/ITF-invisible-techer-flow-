@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 
 const userSchema = new mongoose.Schema({
+  userNumber: {
+    type: Number,
+    unique: true,
+    index: true
+  },
   name: {
     type: String,
     required: true,
@@ -11,6 +16,12 @@ const userSchema = new mongoose.Schema({
     required: true,
     unique: true,
     lowercase: true,
+    trim: true
+  },
+  mobile: {
+    type: String,
+    unique: true,
+    sparse: true,
     trim: true
   },
   passwordHash: {

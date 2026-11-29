@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { uploadLessonFiles } from '../middleware/upload.js';
-import { optionalAuth } from '../middleware/authMiddleware.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
 import Lesson from '../models/Lesson.js';
 import { isDbConnected } from '../config/db.js';
 import { generateTeacherFlow } from '../services/aiCascade.js';
@@ -53,41 +53,39 @@ router.get('/health', (req, res) => {
  * GET /api/lessons (and /api/projects alias)
  * Returns recent lessons for reloading past SmartBoard sessions
  */
-router.get('/lessons', async (req, res, next) => {
-  async function listRecentLessons(req, res, next) {
-    try {
-      let lessons = [];
+async function listRecentLessons(req, res, next) {
+  try {
+    let lessons = [];
 
-    if (isDbConnected()) {
-      const filter = req.user?.id ? { userId: req.user.id } : { userId: null };
-      lessons = await Lesson.find(filter).sort({ createdAt: -1 }).limit(20);
-    } else {
-      const all = Array.from(inMemoryCache.values()).reverse();
-      lessons = (req.user?.id ? all.filter(l => l.userId === req.user.id) : all.filter(l => !l.userId)).slice(0, 20);
-    }
+      if (isDbConnected()) {
+        lessons = await Lesson.find({ userId: req.user.id }).sort({ createdAt: -1 }).limit(20);
+      } else {
+        lessons = Array.from(inMemoryCache.values())
+          .reverse()
+          .filter((l) => String(l.userId) === String(req.user.id))
+          .slice(0, 20);
+      }
 
-      res.status(200).json({
-        success: true,
-        count: lessons.length,
-        source: isDbConnected() ? "mongodb" : "in-memory",
-        lessons
+    res.status(200).json({
+      success: true,
+      count: lessons.length,
+      source: isDbConnected() ? "mongodb" : "in-memory",
       lessons,
-        projects: lessons
-      });
-    } catch (err) {
-      next(err);
-    }
-  });
+      projects: lessons
+    });
+  } catch (err) {
+    next(err);
+  }
 }
 
-router.get('/lessons', optionalAuth, listRecentLessons);
-router.get('/projects', optionalAuth, listRecentLessons);
+router.get('/lessons', requireAuth, listRecentLessons);
+router.get('/projects', requireAuth, listRecentLessons);
 
 /**
  * GET /api/lessons/:id
  * Fetches a single lesson by ID or contentHash
  */
-router.get('/lessons/:id', async (req, res, next) => {
+router.get('/lessons/:id', requireAuth, async (req, res, next) => {
   try {
     const { id } = req.params;
     let lesson = null;
@@ -108,6 +106,13 @@ router.get('/lessons/:id', async (req, res, next) => {
       return res.status(404).json({
         success: false,
         error: "Lesson not found"
+      });
+    }
+
+    if (lesson.userId && String(lesson.userId) !== String(req.user.id)) {
+      return res.status(403).json({
+        success: false,
+        error: "Forbidden: you do not have access to this lesson"
       });
     }
 
@@ -180,7 +185,7 @@ router.put('/lessons/:id', async (req, res, next) => {
  * 2. On miss: invokes Layer 2 Cascade (Gemini 2.5 Flash -> Flash Lite -> Groq -> Offline Failsafe)
  * 3. Saves and returns the structured SmartBoard lesson
  */
-router.post('/generate', optionalAuth, uploadLessonFiles, async (req, res, next) => {
+router.post('/generate', requireAuth, uploadLessonFiles, async (req, res, next) => {
   try {
     const imageFile = req.files?.image?.[0] || req.files?.slide?.[0];
     const audioFile = req.files?.audio?.[0];
@@ -303,7 +308,8 @@ router.post('/generate', optionalAuth, uploadLessonFiles, async (req, res, next)
     let savedLesson = null;
 
     if (isCacheableAI) {
-      lessonData.userId = req.user?.id || null;
+      lessonData.userId = req.user.id;
+      lessonData.ownerEmail = req.user.email || '';
       if (isDbConnected()) {
         savedLesson = await Lesson.create(lessonData);
       } else {
