@@ -1,16 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Sparkles, 
-  Upload, 
-  FileImage, 
-  FileAudio, 
-  Play, 
-  Pause, 
-  ArrowRight, 
-  CheckCircle2, 
-  Zap, 
-  Layers, 
-  Compass, 
+import {
+  Sparkles,
+  Upload,
+  FileImage,
+  FileAudio,
+  Play,
+  Pause,
+  ArrowRight,
+  CheckCircle2,
+  Zap,
+  Layers,
+  Compass,
   SlidersHorizontal,
   X,
   Volume2,
@@ -172,10 +172,10 @@ export default function LandingPage({
     }
 
     // Extract raw action array (handling actions, timeline, annotations)
-    const rawActions = Array.isArray(raw?.actions) 
-      ? raw.actions 
-      : (Array.isArray(raw?.timeline) 
-        ? raw.timeline 
+    const rawActions = Array.isArray(raw?.actions)
+      ? raw.actions
+      : (Array.isArray(raw?.timeline)
+        ? raw.timeline
         : (Array.isArray(raw?.annotations) ? raw.annotations : []));
 
     // Filter nulls & normalize every single action with safe numeric fallbacks
@@ -210,8 +210,8 @@ export default function LandingPage({
     });
 
     // Extract real audio duration if available
-    const effectiveAudioDur = targetAudioDuration 
-      || (audioDuration && audioDuration > 10 ? audioDuration : null) 
+    const effectiveAudioDur = targetAudioDuration
+      || (audioDuration && audioDuration > 10 ? audioDuration : null)
       || (Number(raw?.totalDuration || raw?.duration) > 60 ? Number(raw.totalDuration || raw.duration) : null);
 
     // Smart safety check: if real audioDuration is known (e.g., 406s for a 06:46 recording),
@@ -241,7 +241,7 @@ export default function LandingPage({
 
     const rawDuration = Number(raw?.duration || raw?.totalDuration);
     const maxEnd = actions.length > 0 ? Math.max(...actions.map(a => a.end || a.endTime || 0)) : 0;
-    const duration = effectiveAudioDur 
+    const duration = effectiveAudioDur
       ? Math.round(effectiveAudioDur)
       : ((!isNaN(rawDuration) && rawDuration > 0) ? rawDuration : Math.max(30, Math.ceil(maxEnd + 2)));
 
@@ -511,7 +511,7 @@ export default function LandingPage({
           }}
           alt=""
           aria-hidden="true"
-          className="w-[780px] max-w-[90vw] opacity-[0.44] brightness-[1.7] contrast-125 saturate-125 mix-blend-lighten [mask-image:radial-gradient(circle,black_48%,transparent_78%)]"
+          className="w-[780px] max-w-[90vw] opacity-[0.18] brightness-110 contrast-110 mix-blend-lighten [mask-image:radial-gradient(circle,black_40%,transparent_72%)]"
         />
       </div>
 
@@ -525,33 +525,28 @@ export default function LandingPage({
         user={user}
         activeTab="dashboard"
         onGoHome={onGoWelcomeHome}
-        onOpenDashboard={() => {}}
+        onOpenDashboard={() => { }}
         onLaunchDemo={onLaunchDemo}
         onLogout={onLogout}
       />
 
       {/* HERO SECTION */}
       <main className="flex-1 max-w-6xl mx-auto px-6 pt-12 pb-20 flex flex-col items-center relative z-10">
-        {/* Badge */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold mb-6 shadow-inner">
-          <Sparkles className="w-3.5 h-3.5 text-indigo-400 animate-pulse" />
-          <span>✨ AI-Powered EdTech SmartBoard Engine</span>
+        {/* Hero Copy — open, airy, no heavy box */}
+        <div className="max-w-4xl mx-auto text-center pt-6 pb-6 px-4">
+          <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-bold tracking-tight text-white leading-snug">
+            Turn Any Question &amp; Voice Note Into a{' '}
+            <span className="bg-gradient-to-r from-cyan-300 to-teal-300 bg-clip-text text-transparent">Live Whiteboard Lesson</span>
+          </h1>
+          <p className="mt-2.5 text-sm sm:text-base text-slate-300/90 max-w-2xl mx-auto leading-relaxed">
+            Upload a question image and your voice explanation—ITF automatically syncs highlights, handwritten steps, and diagrams.
+          </p>
         </div>
 
-        {/* Headline */}
-        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-center tracking-tight text-white max-w-4xl leading-[1.15]">
-          Turn Any Question & Voice Note Into a <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-sky-300 to-indigo-300">Live Whiteboard Lesson.</span>
-        </h1>
-
-        {/* Subtitle */}
-        <p className="mt-5 text-base sm:text-lg text-slate-400 text-center max-w-2xl leading-relaxed">
-          No video editing. No stylus required. Drop your static question image and audio explanation—ITF automatically syncs natural highlights, handwritten steps, and diagrams to your voice.
-        </p>
-
         {/* INTERACTIVE INPUT CARD (Centerpiece Glassmorphic) */}
-        <div className="mt-10 w-full bg-[#151E32]/90 backdrop-blur-xl border border-[#334155] rounded-2xl p-6 sm:p-8 shadow-2xl shadow-black/40 relative">
+        <div className="mt-8 w-full bg-[#090d1c]/72 backdrop-blur-md border border-white/[0.12] rounded-2xl p-6 sm:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.65)] relative">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            
+
             {/* DROPZONE 1: Question Slide */}
             <div className="flex flex-col">
               <label className="text-sm font-semibold text-slate-200 mb-2 flex items-center justify-between">
@@ -566,11 +561,10 @@ export default function LandingPage({
                   e.preventDefault();
                   if (e.dataTransfer.files?.[0]) handleSlideSelect(e.dataTransfer.files[0]);
                 }}
-                className={`flex-1 min-h-[190px] border-2 border-dashed rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all ${
-                  slidePreview 
-                    ? 'border-indigo-500/50 bg-indigo-950/20' 
-                    : 'border-slate-700 hover:border-indigo-500/60 bg-[#0F172A]/70 hover:bg-[#0F172A]'
-                }`}
+                className={`flex-1 min-h-[190px] border-2 border-dashed rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all ${slidePreview
+                  ? 'border-indigo-500/50 bg-indigo-950/20'
+                  : 'border-white/15 hover:border-indigo-500/60 bg-[#060914]/68 hover:bg-[#060914]/85'
+                  }`}
               >
                 <input
                   ref={slideInputRef}
@@ -582,9 +576,9 @@ export default function LandingPage({
 
                 {slidePreview ? (
                   <div className="w-full flex items-center gap-4">
-                    <img 
-                      src={slidePreview} 
-                      alt="Question preview" 
+                    <img
+                      src={slidePreview}
+                      alt="Question preview"
                       className="w-24 h-24 object-contain rounded-lg bg-white/5 border border-slate-700 shadow-md"
                     />
                     <div className="flex-1 text-left">
@@ -642,11 +636,10 @@ export default function LandingPage({
                   e.preventDefault();
                   if (e.dataTransfer.files?.[0]) handleAudioSelect(e.dataTransfer.files[0]);
                 }}
-                className={`flex-1 min-h-[190px] border-2 border-dashed rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all ${
-                  audioFile 
-                    ? 'border-indigo-500/50 bg-indigo-950/20' 
-                    : 'border-slate-700 hover:border-indigo-500/60 bg-[#0F172A]/70 hover:bg-[#0F172A]'
-                }`}
+                className={`flex-1 min-h-[190px] border-2 border-dashed rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all ${audioFile
+                  ? 'border-indigo-500/50 bg-indigo-950/20'
+                  : 'border-white/15 hover:border-indigo-500/60 bg-[#060914]/68 hover:bg-[#060914]/85'
+                  }`}
               >
                 <input
                   ref={audioInputRef}
@@ -680,8 +673,8 @@ export default function LandingPage({
                     </div>
 
                     {/* Interactive mini audio player */}
-                    <div 
-                      onClick={(e) => e.stopPropagation()} 
+                    <div
+                      onClick={(e) => e.stopPropagation()}
                       className="bg-slate-900/90 border border-slate-700 rounded-lg p-2.5 flex items-center gap-3"
                     >
                       <button
@@ -743,8 +736,8 @@ export default function LandingPage({
                 </span>
               </div>
               <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                <div 
-                  className="bg-gradient-to-r from-indigo-500 to-sky-400 h-full transition-all duration-700" 
+                <div
+                  className="bg-gradient-to-r from-indigo-500 to-sky-400 h-full transition-all duration-700"
                   style={{ width: `${(generationStep / 3) * 100}%` }}
                 />
               </div>
@@ -759,8 +752,8 @@ export default function LandingPage({
                 <p className="font-semibold text-rose-200">Unable to generate lesson</p>
                 <p className="text-xs text-rose-300/80 mt-0.5">{errorMessage}</p>
               </div>
-              <button 
-                onClick={() => setErrorMessage(null)} 
+              <button
+                onClick={() => setErrorMessage(null)}
                 className="text-rose-400 hover:text-rose-200 p-1 rounded-md hover:bg-rose-500/10 transition-colors"
                 title="Dismiss"
               >
@@ -810,113 +803,103 @@ export default function LandingPage({
             </button>
           </div>
 
-          {/* Quick Demo Divider */}
-          <div className="mt-6 pt-6 border-t border-slate-800/80 flex flex-col items-center">
-            <span className="text-xs font-medium text-slate-400 uppercase tracking-widest mb-4">
-              — or experience it instantly —
-            </span>
-            <button
-              onClick={onLaunchDemo}
-              className="w-full sm:w-auto px-6 py-3 rounded-xl bg-slate-800/80 hover:bg-slate-750 border border-indigo-500/30 hover:border-indigo-400 text-sm font-semibold text-indigo-300 hover:text-white transition-all flex items-center justify-center gap-2.5 shadow-md shadow-black/20 group"
-            >
-              <Zap className="w-4 h-4 text-amber-400 group-hover:scale-125 transition-transform" />
-              <span>⚡ Launch Live Physics Kinematics Demo (s = 6t² - t³)</span>
-              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:translate-x-1 transition-transform" />
-            </button>
-          </div>
 
         </div>
 
-        {/* QUICK-TEST SAMPLE LESSONS STRIP */}
+        {/* QUICK-TEST / RECENT LESSONS STRIP — always shows min 3 */}
         <section className="mt-10 w-full">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
               <Zap className="w-4 h-4 text-amber-400" />
-              <span>Quick-Test Sample Lessons</span>
+              <span>{recentLessons.length > 0 ? 'Your Lessons & Samples' : 'Quick-Test Sample Lessons'}</span>
             </h2>
             <span className="text-xs text-slate-500">1-click instant SmartBoard previews</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {SAMPLE_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => {
-                  if (preset.isKinematicsDemo) {
-                    onLaunchDemo?.();
-                  } else if (preset.lesson) {
-                    const normalized = normalizeLesson(preset.lesson, null, null, preset.lesson.totalDuration);
-                    onOpenPresetOrSaved?.(normalized);
-                  }
-                }}
-                className="text-left p-4 rounded-xl bg-[#151E32]/75 hover:bg-[#1A2540] border border-slate-800 hover:border-indigo-500/50 transition-all group flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-indigo-400 mb-0.5">{preset.topic}</div>
-                  <div className="text-sm font-bold text-white truncate group-hover:text-indigo-200 transition-colors">
-                    {preset.title}
+            {(() => {
+              // Build a combined list: recent user lessons first, then pad with presets up to min 3
+              const recentCards = recentLessons.slice(0, 3).map((item) => ({
+                _type: 'recent',
+                key: item._id || item.contentHash || item.title,
+                item,
+              }));
+              const needed = Math.max(0, 3 - recentCards.length);
+              const presetCards = SAMPLE_PRESETS.slice(0, needed).map((preset) => ({
+                _type: 'preset',
+                key: preset.id,
+                preset,
+              }));
+              return [...recentCards, ...presetCards].slice(0, 3);
+            })().map((card) => {
+              if (card._type === 'recent') {
+                const item = card.item;
+                return (
+                  <button
+                    key={card.key}
+                    type="button"
+                    onClick={() => {
+                      const normalized = normalizeLesson(item, null, null, item.totalDuration);
+                      onOpenPresetOrSaved?.(normalized);
+                    }}
+                    className="text-left p-4 rounded-xl bg-[#090d1c]/72 backdrop-blur-md border border-white/[0.10] hover:bg-[#0d1428]/80 hover:border-sky-500/40 transition-all group flex flex-col justify-between"
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/25 truncate max-w-[160px]">
+                        {item.topic || 'SmartBoard Lesson'}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                        {Math.round(item.totalDuration || item.duration || 30)}s
+                      </span>
+                    </div>
+                    <div className="text-sm font-bold text-white truncate group-hover:text-sky-200 transition-colors">
+                      {item.title || 'Saved SmartBoard Lesson'}
+                    </div>
+                    <div className="text-xs text-slate-400 mt-2 flex items-center justify-between">
+                      <span>{(item.actions || []).length} steps</span>
+                      <span className="text-indigo-400 font-semibold group-hover:translate-x-0.5 transition-transform">Open →</span>
+                    </div>
+                  </button>
+                );
+              }
+              // preset card
+              const preset = card.preset;
+              return (
+                <button
+                  key={card.key}
+                  type="button"
+                  onClick={() => {
+                    if (preset.isKinematicsDemo) {
+                      onLaunchDemo?.();
+                    } else if (preset.lesson) {
+                      const normalized = normalizeLesson(preset.lesson, null, null, preset.lesson.totalDuration);
+                      onOpenPresetOrSaved?.(normalized);
+                    }
+                  }}
+                  className="text-left p-4 rounded-xl bg-[#090d1c]/72 backdrop-blur-md border border-white/[0.10] hover:bg-[#0d1428]/80 hover:border-indigo-500/50 transition-all group flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold text-indigo-400 mb-0.5">{preset.topic}</div>
+                    <div className="text-sm font-bold text-white truncate group-hover:text-indigo-200 transition-colors">
+                      {preset.title}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      <span>{preset.durationLabel}</span>
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    <span>{preset.durationLabel}</span>
+                  <div className="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0 group-hover:bg-indigo-600 group-hover:text-white text-indigo-300 transition-colors">
+                    <Play className="w-3.5 h-3.5 ml-0.5" />
                   </div>
-                </div>
-                <div className="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0 group-hover:bg-indigo-600 group-hover:text-white text-indigo-300 transition-colors">
-                  <Play className="w-3.5 h-3.5 ml-0.5" />
-                </div>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         </section>
 
-        {/* YOUR RECENT LESSONS */}
-        {recentLessons.length > 0 && (
-          <section className="mt-10 w-full">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-sky-400" />
-                <span>Your Recent Lessons</span>
-              </h2>
-              <span className="text-xs text-slate-500">{recentLessons.length} saved</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {recentLessons.map((item) => (
-                <button
-                  key={item._id || item.contentHash || item.title}
-                  type="button"
-                  onClick={() => {
-                    const normalized = normalizeLesson(item, null, null, item.totalDuration);
-                    onOpenPresetOrSaved?.(normalized);
-                  }}
-                  className="text-left p-4 rounded-xl bg-[#151E32]/60 hover:bg-[#1A2540] border border-slate-800 hover:border-sky-500/40 transition-all group flex flex-col justify-between"
-                >
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/25 truncate max-w-[160px]">
-                      {item.topic || 'SmartBoard Lesson'}
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-400 shrink-0">
-                      {Math.round(item.totalDuration || item.duration || 30)}s
-                    </span>
-                  </div>
-                  <div className="text-sm font-bold text-white truncate group-hover:text-sky-200 transition-colors">
-                    {item.title || 'Saved SmartBoard Lesson'}
-                  </div>
-                  <div className="text-xs text-slate-400 mt-2 flex items-center justify-between">
-                    <span>{(item.actions || []).length} steps</span>
-                    <span className="text-indigo-400 font-semibold group-hover:translate-x-0.5 transition-transform">
-                      Open →
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
         {/* 3-COLUMN VALUE STRIP */}
         <div className="mt-16 w-full grid grid-cols-1 md:grid-cols-3 gap-6">
-          
-          <div className="bg-[#151E32]/50 border border-slate-800 rounded-xl p-6 hover:border-slate-700 transition-colors">
+
+          <div className="bg-[#090d1c]/72 backdrop-blur-md border border-white/[0.10] rounded-xl p-6 hover:border-indigo-500/30 transition-colors">
             <div className="w-10 h-10 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mb-4">
               <Layers className="w-5 h-5 text-indigo-400" />
             </div>
@@ -926,7 +909,7 @@ export default function LandingPage({
             </p>
           </div>
 
-          <div className="bg-[#151E32]/50 border border-slate-800 rounded-xl p-6 hover:border-slate-700 transition-colors">
+          <div className="bg-[#090d1c]/72 backdrop-blur-md border border-white/[0.10] rounded-xl p-6 hover:border-sky-500/30 transition-colors">
             <div className="w-10 h-10 rounded-lg bg-sky-500/10 border border-sky-500/20 flex items-center justify-center mb-4">
               <Compass className="w-5 h-5 text-sky-400" />
             </div>
@@ -936,7 +919,7 @@ export default function LandingPage({
             </p>
           </div>
 
-          <div className="bg-[#151E32]/50 border border-slate-800 rounded-xl p-6 hover:border-slate-700 transition-colors">
+          <div className="bg-[#090d1c]/72 backdrop-blur-md border border-white/[0.10] rounded-xl p-6 hover:border-emerald-500/30 transition-colors">
             <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mb-4">
               <SlidersHorizontal className="w-5 h-5 text-emerald-400" />
             </div>

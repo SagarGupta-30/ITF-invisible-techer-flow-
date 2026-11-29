@@ -21,7 +21,7 @@ export default function StudioFooter() {
 
   return (
     <>
-      <footer className="w-full border-t border-white/10 bg-[#050811] text-slate-300 mt-20">
+      <footer className="relative z-10 w-full border-t border-white/10 bg-[#060914]/85 backdrop-blur-md text-slate-300 mt-20">
         <div className="max-w-7xl mx-auto px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Left Column */}
           <div className="lg:col-span-4">
@@ -38,15 +38,15 @@ export default function StudioFooter() {
 
           {/* Center Column */}
           <div className="lg:col-span-4 flex flex-col items-start lg:items-center gap-2.5">
-            <div className="px-4 py-1.5 rounded-full bg-[#0b1021] border border-white/10 text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-200 flex items-center gap-2.5">
+            <div className="px-4 py-1.5 rounded-full bg-[#0b1021]/85 border border-white/[0.12] text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-200 flex items-center gap-2.5">
               <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]" />
               <span>NATURAL HANDWRITING &amp; DIAGRAMS</span>
             </div>
-            <div className="px-4 py-1.5 rounded-full bg-[#0b1021] border border-white/10 text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-200 flex items-center gap-2.5">
+            <div className="px-4 py-1.5 rounded-full bg-[#0b1021]/85 border border-white/[0.12] text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-200 flex items-center gap-2.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
               <span>VOICE-SYNCED EXPLANATIONS</span>
             </div>
-            <div className="px-4 py-1.5 rounded-full bg-[#0b1021] border border-white/10 text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-200 flex items-center gap-2.5">
+            <div className="px-4 py-1.5 rounded-full bg-[#0b1021]/85 border border-white/[0.12] text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-200 flex items-center gap-2.5">
               <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 shadow-[0_0_8px_#818cf8]" />
               <span>INSTANT HD LESSON EXPORT</span>
             </div>
