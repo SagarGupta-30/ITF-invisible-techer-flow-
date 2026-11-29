@@ -21,15 +21,25 @@ export default function WelcomeHome({
   const firstName = displayName.split(' ')[0] || displayName;
 
   return (
-    <div className="min-h-screen bg-[#070b18] text-slate-100 flex flex-col relative overflow-hidden">
-      {/* Ambient lighting */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[420px] bg-gradient-to-b from-indigo-600/15 via-sky-900/10 to-transparent blur-3xl pointer-events-none -z-10" />
-      <div className="absolute bottom-20 right-10 w-80 h-80 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none -z-10" />
+    <div className="min-h-screen bg-[#070b18] text-slate-100 flex flex-col relative overflow-x-hidden">
+      {/* Full-screen AI collaboration GIF background */}
+      <img
+        src="/ai-collab.gif"
+        onError={(e) => {
+          e.currentTarget.onerror = null;
+          e.currentTarget.src = 'https://cdnl.iconscout.com/lottie/premium/thumb/ai-and-people-working-together-animation-gif-download-8797122.gif';
+        }}
+        alt=""
+        aria-hidden="true"
+        className="fixed inset-0 w-full h-full object-contain md:object-cover object-center opacity-35 pointer-events-none select-none z-0"
+      />
+      {/* Dark navy readability scrim */}
+      <div className="fixed inset-0 bg-gradient-to-br from-[#070b18]/75 via-[#0a1024]/65 to-[#070b18]/80 pointer-events-none z-[1]" />
 
       {/* Subtle Academic Chalkboard / Equation Backdrop */}
       <div
         aria-hidden="true"
-        className="pointer-events-none select-none fixed inset-0 overflow-hidden opacity-[0.07] font-serif italic text-slate-200 z-0"
+        className="pointer-events-none select-none fixed inset-0 overflow-hidden opacity-[0.07] font-serif italic text-slate-200 z-[2]"
       >
         <div className="absolute top-28 left-10 text-2xl -rotate-3">dv/dx = e²</div>
         <div className="absolute top-44 left-1/4 text-xl rotate-2">f(x) = 0</div>
@@ -86,7 +96,7 @@ export default function WelcomeHome({
           <div className="lg:col-span-6 relative min-h-[340px] flex items-center justify-center">
             <div className="relative w-full max-w-lg h-[330px]">
               {/* 3. Physics Equation Card (behind bottom-left) */}
-              <div className="absolute left-0 bottom-2 w-[72%] rounded-2xl bg-[#0e152b]/85 backdrop-blur-xl border border-sky-400/25 p-5 shadow-[0_18px_50px_rgba(0,0,0,0.55)] hover:-translate-y-1 transition-all duration-300 z-10">
+              <div className="absolute left-0 bottom-2 w-[72%] rounded-2xl bg-[#0d1328]/82 backdrop-blur-md border border-sky-400/25 p-5 shadow-[0_18px_50px_rgba(0,0,0,0.55)] hover:-translate-y-1 transition-all duration-300 z-10">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mb-2">
                   Physics • Kinematics &amp; Energy
                 </div>
@@ -98,7 +108,7 @@ export default function WelcomeHome({
               </div>
 
               {/* 1. Mathematics Card (top-right, pink/indigo glow) */}
-              <div className="absolute right-4 top-0 w-[78%] rounded-2xl bg-[#0d1328]/90 backdrop-blur-xl border border-pink-400/40 p-4 shadow-[0_0_35px_rgba(236,72,153,0.18)] hover:-translate-y-1 transition-all duration-300 z-20">
+              <div className="absolute right-4 top-0 w-[78%] rounded-2xl bg-[#0d1328]/82 backdrop-blur-md border border-pink-400/40 p-4 shadow-[0_0_35px_rgba(236,72,153,0.18)] hover:-translate-y-1 transition-all duration-300 z-20">
                 <div className="flex items-center justify-between gap-4">
                   {/* Right-triangle SVG */}
                   <svg className="w-28 h-24 shrink-0" viewBox="0 0 120 100" fill="none">
@@ -124,7 +134,7 @@ export default function WelcomeHome({
               </div>
 
               {/* 2. Biology Card (overlapping bottom-right, emerald/cyan glow) */}
-              <div className="absolute right-0 bottom-0 w-[64%] rounded-2xl bg-[#0b1326]/95 backdrop-blur-xl border border-emerald-400/45 p-4 shadow-[0_0_35px_rgba(16,185,129,0.2)] hover:-translate-y-1 transition-all duration-300 z-30">
+              <div className="absolute right-0 bottom-0 w-[64%] rounded-2xl bg-[#0d1328]/82 backdrop-blur-md border border-emerald-400/45 p-4 shadow-[0_0_35px_rgba(16,185,129,0.2)] hover:-translate-y-1 transition-all duration-300 z-30">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 mb-2">
                   Biology • Cell &amp; DNA
                 </div>
@@ -162,7 +172,7 @@ export default function WelcomeHome({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* 1. Upload Question & Voice */}
-            <div className="rounded-2xl bg-[#0d1328]/80 backdrop-blur-xl border border-indigo-500/35 p-5 shadow-[0_0_25px_rgba(99,102,241,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
+            <div className="rounded-2xl bg-[#0d1328]/82 backdrop-blur-md border border-indigo-500/35 p-5 shadow-[0_0_25px_rgba(99,102,241,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
               <div className="flex items-center gap-2.5 text-sm font-bold text-white">
                 <div className="w-7 h-7 rounded-lg bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300">
                   <Upload className="w-3.5 h-3.5" />
@@ -183,7 +193,7 @@ export default function WelcomeHome({
             </div>
 
             {/* 2. Word-Level Voice Resonance */}
-            <div className="rounded-2xl bg-[#0d1328]/80 backdrop-blur-xl border border-cyan-500/35 p-5 shadow-[0_0_25px_rgba(34,211,238,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
+            <div className="rounded-2xl bg-[#0d1328]/82 backdrop-blur-md border border-cyan-500/35 p-5 shadow-[0_0_25px_rgba(34,211,238,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
               <div className="flex items-center gap-2.5 text-sm font-bold text-white">
                 <div className="w-7 h-7 rounded-lg bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-cyan-300">
                   <Mic className="w-3.5 h-3.5" />
@@ -206,7 +216,7 @@ export default function WelcomeHome({
             </div>
 
             {/* 3. 60fps Video Export */}
-            <div className="rounded-2xl bg-[#0d1328]/80 backdrop-blur-xl border border-emerald-500/35 p-5 shadow-[0_0_25px_rgba(16,185,129,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
+            <div className="rounded-2xl bg-[#0d1328]/82 backdrop-blur-md border border-emerald-500/35 p-5 shadow-[0_0_25px_rgba(16,185,129,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
               <div className="flex items-center gap-2.5 text-sm font-bold text-white">
                 <div className="w-7 h-7 rounded-lg bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
                   <Video className="w-3.5 h-3.5" />
@@ -238,7 +248,9 @@ export default function WelcomeHome({
       </main>
 
       {/* Shared Footer */}
-      <StudioFooter />
+      <div className="relative z-10">
+        <StudioFooter />
+      </div>
     </div>
   );
 }
