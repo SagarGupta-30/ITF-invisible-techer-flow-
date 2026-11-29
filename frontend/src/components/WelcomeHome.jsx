@@ -26,6 +26,20 @@ export default function WelcomeHome({
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[420px] bg-gradient-to-b from-indigo-600/15 via-sky-900/10 to-transparent blur-3xl pointer-events-none z-0" />
       <div className="absolute bottom-20 right-10 w-80 h-80 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none z-0" />
 
+      {/* Seamless Radial-Masked AI Collaboration GIF Background */}
+      <div className="fixed inset-0 flex items-center justify-center pointer-events-none select-none z-0 overflow-hidden">
+        <img
+          src="/ai-collab.gif"
+          onError={(e) => {
+            e.currentTarget.onerror = null;
+            e.currentTarget.src = 'https://cdnl.iconscout.com/lottie/premium/thumb/ai-and-people-working-together-animation-gif-download-8797122.gif';
+          }}
+          alt=""
+          aria-hidden="true"
+          className="w-[780px] max-w-[90vw] opacity-[0.16] mix-blend-lighten [mask-image:radial-gradient(circle,black_40%,transparent_75%)]"
+        />
+      </div>
+
       {/* Subtle Academic Chalkboard / Equation Backdrop */}
       <div
         aria-hidden="true"
@@ -43,8 +57,9 @@ export default function WelcomeHome({
       <StudioHeader
         user={user}
         activeTab="home"
-        onGoHome={() => {}}
+        onGoHome={() => { }}
         onOpenDashboard={onOpenDashboard}
+        onLaunchDemo={onTryDemo}
         onLogout={onLogout}
       />
 
@@ -82,32 +97,11 @@ export default function WelcomeHome({
             </div>
           </div>
 
-          {/* Right Column — Layered Interactive STEM Subject Cards + AI Collab Showcase */}
-          <div className="lg:col-span-6 relative min-h-[380px] flex items-center justify-center">
-            <div className="relative w-full max-w-lg h-[370px]">
-              {/* AI + Educator Sync GIF Card (top-left) */}
-              <div className="absolute left-0 top-0 w-[44%] rounded-2xl overflow-hidden border border-indigo-400/25 bg-[#0d1328]/90 p-2 shadow-[0_0_35px_rgba(99,102,241,0.2)] hover:-translate-y-1 transition-all duration-300 z-20">
-                <div className="relative rounded-xl overflow-hidden bg-white/95">
-                  <img
-                    src="/ai-collab.gif"
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = 'https://cdnl.iconscout.com/lottie/premium/thumb/ai-and-people-working-together-animation-gif-download-8797122.gif';
-                    }}
-                    alt="AI and Educator collaborating"
-                    className="w-full h-24 object-cover object-center"
-                  />
-                </div>
-                <div className="mt-1.5 px-1 flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300">
-                    AI + Educator Sync
-                  </span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                </div>
-              </div>
-
+          {/* Right Column — Layered Interactive STEM Subject Cards */}
+          <div className="lg:col-span-6 relative min-h-[340px] flex items-center justify-center">
+            <div className="relative w-full max-w-lg h-[330px]">
               {/* 3. Physics Equation Card (behind bottom-left) */}
-              <div className="absolute left-0 bottom-2 w-[56%] rounded-2xl bg-[#0d1328]/90 backdrop-blur-md border border-white/10 p-4 shadow-[0_18px_50px_rgba(0,0,0,0.55)] hover:-translate-y-1 transition-all duration-300 z-10">
+              <div className="absolute left-0 bottom-2 w-[72%] rounded-2xl bg-[#0d1328]/90 backdrop-blur-md border border-white/10 p-5 shadow-[0_18px_50px_rgba(0,0,0,0.55)] hover:-translate-y-1 transition-all duration-300 z-10">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mb-2">
                   Physics • Kinematics &amp; Energy
                 </div>
@@ -178,7 +172,7 @@ export default function WelcomeHome({
         </section>
 
         {/* Section: "The Invisible Workflow" */}
-        <section className="max-w-7xl mx-auto px-6 py-8">
+        <section id="invisible-workflow" className="max-w-7xl mx-auto px-6 py-8">
           <h2 className="text-xl font-bold text-white mb-5">The Invisible Workflow</h2>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

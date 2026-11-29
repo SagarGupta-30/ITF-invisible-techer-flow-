@@ -511,6 +511,7 @@ export default function LandingPage({
         activeTab="dashboard"
         onGoHome={onGoWelcomeHome}
         onOpenDashboard={() => {}}
+        onLaunchDemo={onLaunchDemo}
         onLogout={onLogout}
       />
 

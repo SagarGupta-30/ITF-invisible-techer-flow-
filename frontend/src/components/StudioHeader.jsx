@@ -1,7 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  Home,
-  LayoutDashboard,
   ChevronDown,
   Settings,
   ShieldCheck,
@@ -13,6 +11,7 @@ export default function StudioHeader({
   activeTab = 'home', // 'home' | 'dashboard'
   onGoHome,
   onOpenDashboard,
+  onLaunchDemo,
   onLogout
 }) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -33,18 +32,32 @@ export default function StudioHeader({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const handleWorkflowClick = () => {
+    const el = document.getElementById('invisible-workflow');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    if (onGoHome) {
+      onGoHome();
+      setTimeout(() => {
+        document.getElementById('invisible-workflow')?.scrollIntoView({ behavior: 'smooth' });
+      }, 120);
+    }
+  };
+
   return (
-    <header className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-4 relative z-40">
-      <div className="rounded-2xl bg-[#0d1328]/80 backdrop-blur-xl border border-white/10 px-4 sm:px-5 py-3 flex items-center justify-between gap-4 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
-        {/* Left — Exact ITF Studio Brand Logo */}
+    <header className="sticky top-0 z-40 w-full bg-[#070b18]/85 backdrop-blur-xl border-b border-white/[0.08]">
+      <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+        {/* Left — Brand Identity */}
         <button
           type="button"
           onClick={onGoHome || onOpenDashboard}
-          className="flex items-center gap-3 text-left group/logo focus:outline-none"
+          className="flex items-center gap-3 text-left group/logo focus:outline-none shrink-0"
         >
-          <div className="w-10 h-10 rounded-xl bg-[#090e21] border border-indigo-500/50 shadow-[0_0_20px_rgba(99,102,241,0.35)] flex items-center justify-center text-indigo-400 shrink-0 group-hover/logo:border-indigo-400 transition-colors">
+          <div className="w-8 h-8 rounded-lg bg-[#0d142b] border border-cyan-400/40 flex items-center justify-center text-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.2)] group-hover/logo:border-cyan-300 transition-colors">
             <svg
-              className="w-5 h-5"
+              className="w-4 h-4"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -58,113 +71,117 @@ export default function StudioHeader({
               <circle cx="11" cy="11" r="2" />
             </svg>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl font-extrabold tracking-tight text-white">ITF</span>
-              <span className="px-2.5 py-0.5 text-[11px] font-bold tracking-wider uppercase rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
-                STUDIO
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 font-medium leading-tight">Invisible Teacher Flow</p>
+          <div className="flex items-center gap-2">
+            <span className="text-base font-extrabold tracking-[0.14em] uppercase text-white">
+              ITF
+            </span>
+            <span className="text-[10px] font-bold tracking-[0.16em] uppercase text-cyan-300/80 border border-cyan-400/25 bg-cyan-500/10 px-2 py-0.5 rounded-full">
+              STUDIO
+            </span>
           </div>
         </button>
 
-        {/* Center — Segmented View Switcher */}
-        <nav className="hidden md:flex items-center gap-1 bg-[#080c1c]/90 p-1 rounded-full border border-white/10">
+        {/* Center — Uppercase Pill Navigation */}
+        <nav className="hidden md:flex items-center gap-6 text-xs font-semibold tracking-[0.14em] uppercase">
           <button
             type="button"
             onClick={onGoHome}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all ${
+            className={
               activeTab === 'home'
-                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_0_20px_rgba(79,70,229,0.45)]'
-                : 'text-slate-400 hover:text-white'
-            }`}
+                ? 'px-4 py-1.5 rounded-full border border-cyan-400/60 bg-cyan-500/10 text-white shadow-[0_0_16px_rgba(34,211,238,0.22)] relative transition-all'
+                : 'text-slate-400 hover:text-white transition-colors px-2 py-1.5'
+            }
           >
-            <Home className="w-3.5 h-3.5" />
-            <span>Welcome Home</span>
+            <span>HOMEPAGE</span>
+            {activeTab === 'home' && (
+              <span className="absolute -bottom-[1px] left-1/2 -translate-x-1/2 w-8 h-[2px] rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]" />
+            )}
           </button>
+
           <button
             type="button"
             onClick={onOpenDashboard}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all ${
+            className={
               activeTab === 'dashboard'
-                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_0_20px_rgba(79,70,229,0.45)]'
-                : 'text-slate-400 hover:text-white'
-            }`}
+                ? 'px-4 py-1.5 rounded-full border border-cyan-400/60 bg-cyan-500/10 text-white shadow-[0_0_16px_rgba(34,211,238,0.22)] relative transition-all'
+                : 'text-slate-400 hover:text-white transition-colors px-2 py-1.5'
+            }
           >
-            <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>Work Dashboard</span>
+            <span>WORK DASHBOARD</span>
+            {activeTab === 'dashboard' && (
+              <span className="absolute -bottom-[1px] left-1/2 -translate-x-1/2 w-8 h-[2px] rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]" />
+            )}
           </button>
         </nav>
 
-        {/* Right — Interactive Hover & Click Profile Dropdown */}
-        <div className="group relative" ref={dropdownRef}>
-          <button
-            type="button"
-            onClick={() => setDropdownOpen((prev) => !prev)}
-            className="flex items-center gap-2.5 bg-[#111833]/90 hover:bg-[#162044] border border-white/15 rounded-full pl-1.5 pr-3.5 py-1.5 cursor-pointer transition-colors"
-          >
-            <div className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-xs font-bold text-white shadow-inner">
-              {initial}
-            </div>
-            <span className="text-xs sm:text-sm font-semibold text-white max-w-[120px] truncate">
-              {displayName}
-            </span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-white transition-colors" />
-          </button>
-
-          {/* Dropdown Card (opens on hover AND click) */}
-          <div
-            className={`absolute right-0 top-full mt-2 w-60 rounded-2xl bg-[#0f162e]/95 backdrop-blur-xl border border-white/15 shadow-2xl p-3 z-50 transition-all duration-200 ${
-              dropdownOpen
-                ? 'opacity-100 visible translate-y-0'
-                : 'opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0'
-            }`}
-          >
-            <div className="px-2 py-1.5">
-              <div className="text-xs font-bold text-white truncate">User: {displayName}</div>
-              <div className="text-[11px] text-slate-400 truncate mt-0.5">{subtitle}</div>
-            </div>
-
-            <div className="mt-2 space-y-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setDropdownOpen(false);
-                  onOpenDashboard?.();
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/5 transition-colors text-left"
-              >
-                <Settings className="w-3.5 h-3.5 text-slate-400" />
-                <span>Dashboard Settings</span>
-              </button>
-
-              <div className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs">
-                <span className="flex items-center gap-1.5 text-slate-300 font-medium">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Sub:</span>
-                </span>
-                <span className="font-bold text-emerald-400 text-[11px]">
-                  {isGuest ? 'Guest Trial • 1 Free' : 'Pro Active'}
-                </span>
+        {/* Right — Hover/Click Profile Dropdown */}
+        <div className="flex items-center">
+          {/* Profile Avatar Pill */}
+          <div className="group relative" ref={dropdownRef}>
+            <button
+              type="button"
+              onClick={() => setDropdownOpen((prev) => !prev)}
+              className="border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] rounded-full px-2.5 py-1 flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <div className="w-6 h-6 rounded-full bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center text-[11px] font-bold text-white">
+                {initial}
               </div>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-white transition-colors" />
+            </button>
+
+            {/* Dropdown Menu (opens on hover AND click) */}
+            <div
+              className={`absolute right-0 top-full mt-2 w-60 rounded-2xl bg-[#0f162e]/95 backdrop-blur-xl border border-white/15 shadow-2xl p-3 z-50 transition-all duration-200 ${
+                dropdownOpen
+                  ? 'opacity-100 visible translate-y-0'
+                  : 'opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0'
+              }`}
+            >
+              <div className="px-2 py-1.5">
+                <div className="text-xs font-bold text-white truncate">User: {displayName}</div>
+                <div className="text-[11px] text-slate-400 truncate mt-0.5">{subtitle}</div>
+              </div>
+
+              <div className="mt-2 space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDropdownOpen(false);
+                    onOpenDashboard?.();
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/5 transition-colors text-left"
+                >
+                  <Settings className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Dashboard Settings</span>
+                </button>
+
+                <div className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs">
+                  <span className="flex items-center gap-1.5 text-slate-300 font-medium">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Sub:</span>
+                  </span>
+                  <span className="font-bold text-emerald-400 text-[11px]">
+                    {isGuest ? 'Guest Trial' : 'Pro Active'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="border-t border-white/10 my-2" />
+
+              {onLogout && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDropdownOpen(false);
+                    onLogout();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-sm font-medium transition"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Logout</span>
+                </button>
+              )}
             </div>
-
-            <div className="border-t border-white/10 my-2" />
-
-            {onLogout && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDropdownOpen(false);
-                  onLogout();
-                }}
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-sm font-medium transition"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Logout</span>
-              </button>
-            )}
           </div>
         </div>
       </div>
