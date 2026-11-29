@@ -8,7 +8,6 @@ import {
   Pause,
   ArrowRight,
   CheckCircle2,
-  Zap,
   Layers,
   Compass,
   SlidersHorizontal,
@@ -795,11 +794,10 @@ export default function LandingPage({
             <button
               onClick={handleGenerate}
               disabled={isGenerating}
-              className="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-indigo-600 hover:from-indigo-500 hover:to-indigo-500 text-white font-bold text-base tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 hover:shadow-indigo-500/50 transition-all transform active:scale-[0.99] disabled:opacity-60"
+              className="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-[#050811] font-bold text-base tracking-wide flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(34,211,238,0.35)] hover:shadow-[0_0_32px_rgba(34,211,238,0.5)] transition-all transform active:scale-[0.99] disabled:opacity-60"
             >
-              <Sparkles className="w-5 h-5 text-indigo-200" />
-              <span>✨ Generate Teacher Flow</span>
-              <ArrowRight className="w-5 h-5 ml-1" />
+              <Sparkles className="w-5 h-5 text-[#050811]/60" />
+              <span>Generate Teacher Flow →</span>
             </button>
           </div>
 
@@ -810,7 +808,7 @@ export default function LandingPage({
         <section className="mt-10 w-full">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-              <Zap className="w-4 h-4 text-amber-400" />
+              <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]" />
               <span>{recentLessons.length > 0 ? 'Your Lessons & Samples' : 'Quick-Test Sample Lessons'}</span>
             </h2>
             <span className="text-xs text-slate-500">1-click instant SmartBoard previews</span>
@@ -933,10 +931,6 @@ export default function LandingPage({
 
       </main>
 
-      {/* FOOTER */}
-      <footer className="w-full border-t border-slate-800/60 py-6 text-center text-xs text-slate-500">
-        ITF (Invisible Teacher Flow) • AI-Powered EdTech SmartBoard Player & Output Studio
-      </footer>
 
       {/* GUEST SIGN-UP GATE MODAL */}
       {showSignUpGate && (
