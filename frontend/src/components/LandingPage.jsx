@@ -499,7 +499,7 @@ export default function LandingPage({
   };
 
   return (
-    <div className="min-h-screen bg-[#070b18] text-slate-100 flex flex-col relative overflow-x-hidden">
+    <div className="min-h-screen bg-[#07090f] text-slate-100 flex flex-col relative overflow-x-hidden">
       {/* Seamless Radial-Masked AI Collaboration GIF Background */}
       <div className="fixed inset-0 flex items-center justify-center pointer-events-none select-none z-0 overflow-hidden">
         <img
@@ -515,9 +515,9 @@ export default function LandingPage({
       </div>
 
       {/* Background ambient lighting effects */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[450px] bg-gradient-to-b from-indigo-600/15 via-indigo-900/10 to-transparent blur-3xl pointer-events-none -z-10" />
-      <div className="absolute -top-32 right-10 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none -z-10" />
-      <div className="absolute top-80 -left-20 w-80 h-80 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[450px] bg-gradient-to-b from-indigo-500/[0.06] via-slate-900/[0.03] to-transparent blur-3xl pointer-events-none -z-10" />
+      <div className="absolute -top-32 right-10 w-96 h-96 bg-blue-500/[0.03] rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="absolute top-80 -left-20 w-80 h-80 bg-emerald-500/[0.03] rounded-full blur-3xl pointer-events-none -z-10" />
 
       {/* SHARED FLOATING GLASS HEADER */}
       <StudioHeader

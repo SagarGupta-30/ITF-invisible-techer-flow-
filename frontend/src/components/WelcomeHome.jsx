@@ -21,10 +21,10 @@ export default function WelcomeHome({
   const firstName = displayName.split(' ')[0] || displayName;
 
   return (
-    <div className="min-h-screen bg-[#070b18] text-slate-100 flex flex-col relative overflow-x-hidden">
+    <div className="min-h-screen bg-[#07090f] text-slate-100 flex flex-col relative overflow-x-hidden">
       {/* Ambient lighting */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[420px] bg-gradient-to-b from-indigo-600/15 via-sky-900/10 to-transparent blur-3xl pointer-events-none z-0" />
-      <div className="absolute bottom-20 right-10 w-80 h-80 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none z-0" />
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[420px] bg-gradient-to-b from-indigo-500/[0.06] via-slate-900/[0.04] to-transparent blur-3xl pointer-events-none z-0" />
+      <div className="absolute bottom-20 right-10 w-80 h-80 bg-emerald-500/[0.04] rounded-full blur-3xl pointer-events-none z-0" />
 
       {/* Seamless Radial-Masked AI Collaboration GIF Background */}
       <div className="fixed inset-0 flex items-center justify-center pointer-events-none select-none z-0 overflow-hidden">
@@ -89,7 +89,7 @@ export default function WelcomeHome({
               <button
                 type="button"
                 onClick={onTryDemo}
-                className="px-6 py-3.5 rounded-xl bg-[#121933]/90 hover:bg-[#182244] border border-white/15 text-slate-100 font-semibold transition inline-flex items-center gap-2"
+                className="px-6 py-3.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/12 text-slate-100 font-semibold transition inline-flex items-center gap-2"
               >
                 <Zap className="w-4 h-4 text-amber-400" />
                 <span>Try Instant Demo Lesson</span>
@@ -101,7 +101,7 @@ export default function WelcomeHome({
           <div className="lg:col-span-6 relative min-h-[340px] flex items-center justify-center">
             <div className="relative w-full max-w-lg h-[330px]">
               {/* 3. Physics Equation Card (behind bottom-left) */}
-              <div className="absolute left-0 bottom-2 w-[72%] rounded-2xl bg-[#0d1328]/90 backdrop-blur-md border border-white/10 p-5 shadow-[0_18px_50px_rgba(0,0,0,0.55)] hover:-translate-y-1 transition-all duration-300 z-10">
+              <div className="absolute left-0 bottom-2 w-[72%] rounded-2xl bg-[#090b10]/55 backdrop-blur-md border border-white/[0.08] p-5 shadow-[0_18px_50px_rgba(0,0,0,0.55)] hover:-translate-y-1 transition-all duration-300 z-10">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mb-2">
                   Physics • Kinematics &amp; Energy
                 </div>
@@ -113,7 +113,7 @@ export default function WelcomeHome({
               </div>
 
               {/* 1. Mathematics Card (top-right, pink/indigo glow) */}
-              <div className="absolute right-4 top-0 w-[78%] rounded-2xl bg-[#0d1328]/82 backdrop-blur-md border border-pink-400/40 p-4 shadow-[0_0_35px_rgba(236,72,153,0.18)] hover:-translate-y-1 transition-all duration-300 z-20">
+              <div className="absolute right-4 top-0 w-[78%] rounded-2xl bg-[#090b10]/55 backdrop-blur-md border border-pink-400/30 p-4 shadow-[0_0_35px_rgba(236,72,153,0.12)] hover:-translate-y-1 transition-all duration-300 z-20">
                 <div className="flex items-center justify-between gap-4">
                   {/* Right-triangle SVG */}
                   <svg className="w-28 h-24 shrink-0" viewBox="0 0 120 100" fill="none">
@@ -139,7 +139,7 @@ export default function WelcomeHome({
               </div>
 
               {/* 2. Biology Card (overlapping bottom-right, emerald/cyan glow) */}
-              <div className="absolute right-0 bottom-0 w-[64%] rounded-2xl bg-[#0d1328]/82 backdrop-blur-md border border-emerald-400/45 p-4 shadow-[0_0_35px_rgba(16,185,129,0.2)] hover:-translate-y-1 transition-all duration-300 z-30">
+              <div className="absolute right-0 bottom-0 w-[64%] rounded-2xl bg-[#090b10]/55 backdrop-blur-md border border-emerald-400/35 p-4 shadow-[0_0_35px_rgba(16,185,129,0.14)] hover:-translate-y-1 transition-all duration-300 z-30">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 mb-2">
                   Biology • Cell &amp; DNA
                 </div>
@@ -177,7 +177,7 @@ export default function WelcomeHome({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* 1. Upload Question & Voice */}
-            <div className="rounded-2xl bg-[#0d1328]/90 backdrop-blur-md border border-white/10 p-5 shadow-[0_0_25px_rgba(99,102,241,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
+            <div className="rounded-2xl bg-[#090b10]/55 backdrop-blur-md border border-white/[0.08] p-5 shadow-[0_0_25px_rgba(0,0,0,0.3)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
               <div className="flex items-center gap-2.5 text-sm font-bold text-white">
                 <div className="w-7 h-7 rounded-lg bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300">
                   <Upload className="w-3.5 h-3.5" />
@@ -185,7 +185,7 @@ export default function WelcomeHome({
                 <span>1. Upload Question &amp; Voice</span>
               </div>
 
-              <div className="mt-4 relative h-28 rounded-xl bg-[#080d1e]/90 border border-white/10 overflow-hidden flex items-center justify-center">
+              <div className="mt-4 relative h-28 rounded-xl bg-[#06070b]/50 border border-white/[0.06] overflow-hidden flex items-center justify-center">
                 <svg className="w-full h-full" viewBox="0 0 280 110" fill="none">
                   <path d="M0 80 Q 45 45, 90 80 T 180 80 T 280 75" stroke="#6366f1" strokeWidth="2" opacity="0.55" />
                   <path d="M0 90 Q 55 60, 110 90 T 220 90 T 280 85" stroke="#38bdf8" strokeWidth="1.5" opacity="0.35" />
@@ -198,7 +198,7 @@ export default function WelcomeHome({
             </div>
 
             {/* 2. Word-Level Voice Resonance */}
-            <div className="rounded-2xl bg-[#0d1328]/90 backdrop-blur-md border border-white/10 p-5 shadow-[0_0_25px_rgba(34,211,238,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
+            <div className="rounded-2xl bg-[#090b10]/55 backdrop-blur-md border border-white/[0.08] p-5 shadow-[0_0_25px_rgba(0,0,0,0.3)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
               <div className="flex items-center gap-2.5 text-sm font-bold text-white">
                 <div className="w-7 h-7 rounded-lg bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-cyan-300">
                   <Mic className="w-3.5 h-3.5" />
@@ -206,7 +206,7 @@ export default function WelcomeHome({
                 <span>2. Word-Level Voice Resonance</span>
               </div>
 
-              <div className="mt-4 h-28 rounded-xl bg-[#080d1e]/90 border border-white/10 px-5 flex items-center justify-center gap-4">
+              <div className="mt-4 h-28 rounded-xl bg-[#06070b]/50 border border-white/[0.06] px-5 flex items-center justify-center gap-4">
                 <Mic className="w-7 h-7 text-cyan-400 shrink-0" />
                 <div className="flex items-center gap-1.5 h-16">
                   {[24, 48, 32, 60, 42, 64, 28, 52, 36, 56, 30, 44, 22].map((h, idx) => (
@@ -221,7 +221,7 @@ export default function WelcomeHome({
             </div>
 
             {/* 3. 60fps Video Export */}
-            <div className="rounded-2xl bg-[#0d1328]/90 backdrop-blur-md border border-white/10 p-5 shadow-[0_0_25px_rgba(16,185,129,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
+            <div className="rounded-2xl bg-[#090b10]/55 backdrop-blur-md border border-white/[0.08] p-5 shadow-[0_0_25px_rgba(0,0,0,0.3)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
               <div className="flex items-center gap-2.5 text-sm font-bold text-white">
                 <div className="w-7 h-7 rounded-lg bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
                   <Video className="w-3.5 h-3.5" />
@@ -229,7 +229,7 @@ export default function WelcomeHome({
                 <span>3. 60fps Video Export</span>
               </div>
 
-              <div className="mt-4 relative h-28 rounded-xl bg-[#080d1e]/90 border border-white/10 p-3 flex flex-col justify-between overflow-hidden">
+              <div className="mt-4 relative h-28 rounded-xl bg-[#06070b]/50 border border-white/[0.06] p-3 flex flex-col justify-between overflow-hidden">
                 <div className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-rose-400/70" />
                   <span className="w-2 h-2 rounded-full bg-amber-400/70" />
