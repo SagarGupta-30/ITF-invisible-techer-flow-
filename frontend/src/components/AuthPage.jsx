@@ -429,11 +429,11 @@ export default function AuthPage({ onAuthSuccess }) {
       )}
 
       <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 bg-[#151E32]/85 backdrop-blur-2xl border border-slate-800/90 rounded-3xl shadow-2xl shadow-black/60 overflow-hidden relative z-10">
-        {/* LEFT SHOWCASE PANEL */}
-        <div className="lg:col-span-5 bg-gradient-to-br from-indigo-950/80 via-[#11192E] to-[#0B1120] p-8 sm:p-10 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800/80">
+        {/* LEFT SHOWCASE PANEL (Minimalist) */}
+        <div className="lg:col-span-5 bg-gradient-to-br from-indigo-950/80 via-[#11192E] to-[#0B1120] p-10 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800/80">
           <div>
             {/* Brand */}
-            <div className="flex items-center gap-3 mb-8">
+            <div className="flex items-center gap-3 mb-12">
               <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 p-0.5 shadow-lg shadow-indigo-500/25 flex items-center justify-center">
                 <div className="w-full h-full bg-[#0B1120] rounded-[10px] flex items-center justify-center">
                   <svg className="w-5 h-5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -448,66 +448,28 @@ export default function AuthPage({ onAuthSuccess }) {
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-xl tracking-tight text-white">ITF</span>
                   <span className="text-[10px] font-semibold tracking-wider text-indigo-300 uppercase bg-indigo-500/15 px-2 py-0.5 rounded-full border border-indigo-500/30">
-                    Studio
+                    STUDIO
                   </span>
                 </div>
                 <p className="text-xs text-slate-400">Invisible Teacher Flow</p>
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs font-semibold mb-4">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>AI EdTech SmartBoard</span>
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white leading-tight mb-3">
+            <h1 className="text-3xl font-extrabold text-white leading-tight mb-4">
               Teach on a Live SmartBoard Using Just Your Voice.
             </h1>
-            <p className="text-sm text-slate-400 leading-relaxed mb-8">
-              Upload any question slide and audio explanation—ITF choreographs synchronized highlights, handwritten math, and export-ready HD lessons in seconds.
+            <p className="text-sm text-slate-400 leading-relaxed">
+              Upload any question slide and audio explanation—ITF generates synced whiteboard lessons in seconds.
             </p>
-
-            {/* Key Highlights */}
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0 mt-0.5">
-                  <Zap className="w-4 h-4 text-indigo-400" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-white">60fps Auto-Synced SmartBoard</h3>
-                  <p className="text-xs text-slate-400">Smooth handwriting strokes & red laser pointer tracking.</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center shrink-0 mt-0.5">
-                  <Mic className="w-4 h-4 text-sky-400" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-white">Word-Level Voice Resonance</h3>
-                  <p className="text-xs text-slate-400">Whisper-anchored timestamps keep pen and voice locked.</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 mt-0.5">
-                  <Video className="w-4 h-4 text-emerald-400" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-white">1-Click Video Export</h3>
-                  <p className="text-xs text-slate-400">Download full 1080p lesson videos with synced audio.</p>
-                </div>
-              </div>
-            </div>
           </div>
 
           {/* Guest Access for Reviewers */}
-          <div className="mt-8 pt-6 border-t border-slate-800/80">
+          <div className="mt-10 pt-6 border-t border-slate-800/80">
             <button
               type="button"
               onClick={handleGuestAccess}
               disabled={guestTrialExhausted}
-              className={`w-full py-2.5 px-4 rounded-xl border text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
+              className={`w-full py-3 px-4 rounded-xl border text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
                 guestTrialExhausted
                   ? 'bg-slate-900/50 border-slate-800 text-slate-500 cursor-not-allowed'
                   : 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/80 hover:border-indigo-500/40 text-slate-300 hover:text-white'
@@ -525,7 +487,7 @@ export default function AuthPage({ onAuthSuccess }) {
         </div>
 
         {/* RIGHT AUTH CARD */}
-        <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
+        <div className="lg:col-span-7 p-8 sm:p-10 flex flex-col justify-center">
           {/* Sign Up / Log In Toggle */}
           <div className="flex p-1 rounded-xl bg-slate-900/90 border border-slate-800 mb-6">
             <button
@@ -560,12 +522,10 @@ export default function AuthPage({ onAuthSuccess }) {
 
           <div className="mb-5">
             <h2 className="text-xl font-bold text-white">
-              {authTab === 'signup' ? 'Create your Educator Account' : 'Welcome back to ITF'}
+              {authTab === 'signup' ? 'Create your Educator Account' : 'Welcome Back'}
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              {authTab === 'signup'
-                ? 'Choose Google, Mobile OTP, or Email verification to get started.'
-                : 'Sign in with Google, Mobile OTP, or your Email ID.'}
+              Choose Google, Mobile, or Email to get started.
             </p>
           </div>
 
@@ -597,22 +557,22 @@ export default function AuthPage({ onAuthSuccess }) {
             <div className="border-t border-slate-800 w-full" />
           </div>
 
-          {/* Method Switcher: Email ID vs Mobile OTP */}
-          <div className="grid grid-cols-2 gap-2.5 mb-5">
+          {/* Clean 2-Tab Method Switcher: Email | Mobile OTP (+91) */}
+          <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-900/80 border border-slate-800 mb-5">
             <button
               type="button"
               onClick={() => {
                 setMethod('email');
                 resetOtpFlow();
               }}
-              className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+              className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
                 method === 'email'
-                  ? 'bg-indigo-500/15 border-indigo-500/60 text-indigo-300'
-                  : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+                  ? 'bg-slate-800 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <Mail className="w-4 h-4" />
-              <span>Email ID</span>
+              <span>Email</span>
             </button>
             <button
               type="button"
@@ -620,10 +580,10 @@ export default function AuthPage({ onAuthSuccess }) {
                 setMethod('mobile');
                 resetOtpFlow();
               }}
-              className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+              className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
                 method === 'mobile'
-                  ? 'bg-indigo-500/15 border-indigo-500/60 text-indigo-300'
-                  : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+                  ? 'bg-slate-800 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <Smartphone className="w-4 h-4" />
@@ -732,163 +692,156 @@ export default function AuthPage({ onAuthSuccess }) {
               </button>
             </form>
           ) : method === 'email' ? (
-            /* METHOD A: EMAIL (OTP OR PASSWORD) */
-            <div className="space-y-4">
-              <div className="flex items-center justify-between text-xs bg-slate-900/60 p-1 rounded-lg border border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmailSubMode('otp');
-                    setError(null);
-                  }}
-                  className={`flex-1 py-1.5 rounded-md font-semibold transition-all ${
-                    emailSubMode === 'otp'
-                      ? 'bg-slate-800 text-indigo-300'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Email OTP
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmailSubMode('password');
-                    setError(null);
-                  }}
-                  className={`flex-1 py-1.5 rounded-md font-semibold transition-all ${
-                    emailSubMode === 'password'
-                      ? 'bg-slate-800 text-indigo-300'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Password
-                </button>
-              </div>
-
-              {emailSubMode === 'otp' ? (
-                <form onSubmit={handleSendEmailOtp} className="space-y-4">
-                  {authTab === 'signup' && (
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                        Full Name
-                      </label>
-                      <div className="relative">
-                        <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          value={fullName}
-                          onChange={(e) => setFullName(e.target.value)}
-                          placeholder="e.g. Alakh Pandey"
-                          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
-                        />
-                      </div>
-                    </div>
-                  )}
-
+            /* METHOD A: EMAIL (Clean form with inline OTP/Password switch) */
+            emailSubMode === 'otp' ? (
+              <form onSubmit={handleSendEmailOtp} className="space-y-4">
+                {authTab === 'signup' && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                      Email Address
+                      Full Name
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
+                        type="text"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="e.g. Alakh Pandey"
                         className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
                       />
                     </div>
                   </div>
+                )}
 
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Email Address
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
                   <button
-                    type="submit"
-                    disabled={otpLoading}
-                    className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 disabled:opacity-60 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+                    type="button"
+                    onClick={() => {
+                      setEmailSubMode('password');
+                      setError(null);
+                    }}
+                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300 transition-colors"
                   >
-                    {otpLoading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Sending OTP...</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Send OTP</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </>
-                    )}
+                    Use Password instead
                   </button>
-                </form>
-              ) : (
-                <form onSubmit={handleEmailPasswordSubmit} className="space-y-4">
-                  {authTab === 'signup' && (
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                        Full Name
-                      </label>
-                      <div className="relative">
-                        <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          value={fullName}
-                          onChange={(e) => setFullName(e.target.value)}
-                          placeholder="e.g. Alakh Pandey"
-                          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
-                        />
-                      </div>
-                    </div>
-                  )}
+                </div>
 
+                <button
+                  type="submit"
+                  disabled={otpLoading}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 disabled:opacity-60 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+                >
+                  {otpLoading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Sending OTP...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Send OTP</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleEmailPasswordSubmit} className="space-y-4">
+                {authTab === 'signup' && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                      Email Address
+                      Full Name
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
+                        type="text"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="e.g. Alakh Pandey"
                         className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
                       />
                     </div>
                   </div>
+                )}
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                      Password
-                    </label>
-                    <div className="relative">
-                      <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Minimum 6 characters"
-                        className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Email Address
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                    />
                   </div>
+                </div>
 
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
                   <button
-                    type="submit"
-                    className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+                    type="button"
+                    onClick={() => {
+                      setEmailSubMode('otp');
+                      setError(null);
+                    }}
+                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300 transition-colors"
                   >
-                    <span>{authTab === 'signup' ? 'Create Account' : 'Sign In'}</span>
-                    <ArrowRight className="w-4 h-4" />
+                    Use Email OTP instead
                   </button>
-                </form>
-              )}
-            </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+                >
+                  <span>{authTab === 'signup' ? 'Create Account' : 'Sign In'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </form>
+            )
           ) : (
             /* METHOD B: MOBILE OTP */
             <form onSubmit={handleSendMobileOtp} className="space-y-4">

@@ -110,17 +110,12 @@ export default function WelcomeHome({
 
       {/* MAIN WELCOME HERO */}
       <main className="flex-1 max-w-5xl mx-auto px-6 py-16 flex flex-col items-center justify-center text-center">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/25 text-indigo-300 text-xs font-semibold mb-6">
-          <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-          <span>Signed in via {providerLabel}</span>
-        </div>
-
-        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white tracking-tight leading-[1.15] mb-4">
+        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white tracking-tight leading-[1.15] mb-5">
           {isNewUser ? `Welcome Home, ${displayName}!` : `Welcome Back, ${displayName}!`}
         </h1>
 
         <p className="text-base sm:text-lg text-slate-400 max-w-2xl leading-relaxed mb-10">
-          Your AI SmartBoard Studio is ready. Upload any question image and voice recording to generate a 60fps synchronized whiteboard lesson—or launch an instant sample preset.
+          Your AI SmartBoard Studio is ready. Upload any question image and voice recording to generate a 60fps synchronized whiteboard lesson.
         </p>
 
         {/* Primary & Secondary CTAs */}
