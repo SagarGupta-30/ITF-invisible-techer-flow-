@@ -949,11 +949,6 @@ export default function AuthPage({ onAuthSuccess }) {
                   <p className="text-xs text-slate-300 drop-shadow-sm">to continue to ITF SmartBoard Studio</p>
                 </div>
               </div>
-              <div>
-                <h3 className="text-base font-bold text-white">Choose a Google Account</h3>
-                <p className="text-xs text-slate-400">to continue to ITF SmartBoard Studio</p>
-              </div>
-            </div>
 
             {!customGoogleMode ? (
               <div className="space-y-2.5">
@@ -977,8 +972,8 @@ export default function AuthPage({ onAuthSuccess }) {
 
                 <button
                   type="button"
-                  onClick={() => handleSelectGoogleAccount(acct)}
-                  className="w-full p-3 rounded-xl bg-[#080e24]/78 hover:bg-[#0d1738]/90 backdrop-blur-md border border-white/15 hover:border-indigo-500/50 flex items-center gap-3 text-left transition-all"
+                  onClick={() => setCustomGoogleMode(true)}
+                  className="w-full p-3 rounded-xl bg-[#080e24]/60 hover:bg-[#0d1738]/80 backdrop-blur-md border border-dashed border-white/20 text-xs font-semibold text-indigo-300 flex items-center justify-center gap-2 transition-all"
                 >
                   <User className="w-4 h-4" />
                   <span>Use another Google account</span>
@@ -1026,6 +1021,7 @@ export default function AuthPage({ onAuthSuccess }) {
             )}
             </div>{/* end relative z-10 */}
           </div>
+        </div>
       )}
     </div>
   );
