@@ -1,4 +1,5 @@
 import React, { useState, useEffect, Component } from 'react';
+import { API_BASE_URL } from './config';
 import AuthPage from './components/AuthPage';
 import WelcomeTransition from './components/WelcomeTransition';
 import WelcomeHome from './components/WelcomeHome';
