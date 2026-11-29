@@ -297,11 +297,11 @@ export function resolveAnnotationCoords(ann, imageRect = null, layoutMap = null,
     if (typeof layoutMap[ann.id].height === 'number') height = layoutMap[ann.id].height;
   }
 
-  // Clamping for diagram_motion to avoid collisions with header
-  if (ann.type === 'diagram_motion') {
+  // Clamping for diagram / diagram_motion to avoid collisions with header
+  if (ann.type === 'diagram_motion' || ann.type === 'diagram') {
     x = Math.max(1020, Math.min(1060, x));
     y = Math.max(200, Math.min(270, y));
-    width = Math.min(680, Math.max(400, width));
+    width = Math.min(680, Math.max(220, width));
   }
 
   let radiusX = ann.radiusX || (ann.type === 'circle' ? Math.max(40, Math.round(width / 2)) : 85);
@@ -385,7 +385,7 @@ export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = fals
   }
 
   const rightSideAnns = annotations
-    .filter(a => a && (a.type === 'write' || a.type === 'diagram_motion' || a.type === 'box') && ((a.x >= 960) || (a.x >= 500 && a.x <= 1000) || a.phase >= 2))
+    .filter(a => a && (a.type === 'write' || a.type === 'diagram_motion' || a.type === 'diagram' || a.type === 'box') && ((a.x >= 960) || (a.x >= 500 && a.x <= 1000) || a.phase >= 2))
     .sort((a, b) => {
       const startA = typeof a.startTime === 'number' ? a.startTime : (Number(a.start) || 0);
       const startB = typeof b.startTime === 'number' ? b.startTime : (Number(b.start) || 0);
@@ -394,8 +394,8 @@ export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = fals
 
   if (rightSideAnns.length === 0) return layoutMap;
 
-  const hasDiagram = rightSideAnns.some(a => a.type === 'diagram_motion');
-  const derivationStartY = hasDiagram ? 295 : 180;
+  const hasDiagram = rightSideAnns.some(a => a.type === 'diagram_motion' || a.type === 'diagram');
+  const derivationStartY = hasDiagram ? 375 : 180;
   const availHeightForWrites = Math.max(200, 925 - derivationStartY);
 
   // Measure total required height at default font size 26px and stepGap 44px
@@ -435,9 +435,9 @@ export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = fals
   let currentY = derivationStartY;
 
   rightSideAnns.forEach((ann) => {
-    if (ann.type === 'diagram_motion') {
+    if (ann.type === 'diagram_motion' || ann.type === 'diagram') {
       const nominalY = 205;
-      layoutMap[ann.id] = { y: nominalY, height: 75 };
+      layoutMap[ann.id] = { y: nominalY, height: 110 };
       return;
     }
 
@@ -510,7 +510,7 @@ export function getAnnotationProgress(ann, currentTime) {
   if (ann.type === 'write') {
     const spokenSpan = Math.max(0.7, (end - effectiveStart) * 0.85);
     effectiveDuration = Math.min(4.5, spokenSpan);
-  } else if (ann.type === 'diagram_motion') {
+  } else if (ann.type === 'diagram_motion' || ann.type === 'diagram') {
     effectiveDuration = Math.min(totalSlot, 3.6);
   } else if (ann.type === 'highlight' || ann.type === 'underline') {
     effectiveDuration = Math.min(0.9, Math.max(0.45, totalSlot * 0.75));
@@ -603,9 +603,187 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
       break;
     }
 
+    case 'diagram':
+    case 'diagram':
     case 'diagram_motion': {
-      // Phase 2: Hand-drawn 1D Particle Motion Diagram
+      // Shape-aware Geometry & Physics Diagram Renderer
+      const hint = `${ann.shape || ''} ${ann.label || ''} ${ann.title || ''} ${ann.text || ''} ${ann.motionLabel || ''}`.toLowerCase();
+      const explicitShape = (ann.shape || '').toLowerCase();
+
+      const resolvedShape =
+        explicitShape === 'rectangle' || explicitShape === 'square' || (!explicitShape && /\b(rectangle|square|rect)\b/.test(hint))
+          ? 'rectangle'
+          : explicitShape === 'triangle' || (!explicitShape && /\b(triangle|hypotenuse|pythagor)\b/.test(hint))
+            ? 'triangle'
+            : explicitShape === 'circle' || (!explicitShape && /\b(circle|radius|diameter|circumference)\b/.test(hint))
+              ? 'circle'
+              : (explicitShape === 'motion' || ann.type === 'diagram_motion' || /\b(motion|velocity|displacement|particle|s\(t\))\b/.test(hint))
+                ? 'motion'
+                : 'rectangle';
+
       const startX = resolved.x;
+      const topY = resolved.y - 20;
+
+      if (resolvedShape === 'rectangle') {
+        const w = Math.max(170, Math.min(resolved.width || 240, 320));
+        const h = Math.max(95, Math.min(resolved.height || 120, 140));
+        const wLabel = cleanMathText(ann.widthLabel || 'L');
+        const hLabel = cleanMathText(ann.heightLabel || 'B');
+        const topLabel = cleanMathText(ann.label || '');
+
+        ctx.strokeStyle = ann.color || '#2563EB';
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // 4-sided progressive rectangle: Top -> Right -> Bottom -> Left
+        const p1 = Math.min(1, progress / 0.25);
+        const p2 = Math.max(0, Math.min(1, (progress - 0.25) / 0.25));
+        const p3 = Math.max(0, Math.min(1, (progress - 0.50) / 0.25));
+        const p4 = Math.max(0, Math.min(1, (progress - 0.75) / 0.25));
+
+        ctx.beginPath();
+        ctx.moveTo(startX, topY);
+        ctx.lineTo(startX + w * p1, topY);
+        if (p2 > 0) ctx.lineTo(startX + w, topY + h * p2);
+        if (p3 > 0) ctx.lineTo(startX + w * (1 - p3), topY + h);
+        if (p4 > 0) ctx.lineTo(startX, topY + h * (1 - p4));
+        ctx.stroke();
+
+        // Right-angle corner ticks
+        if (progress > 0.85) {
+          ctx.save();
+          ctx.strokeStyle = '#EA580C';
+          ctx.lineWidth = 2;
+          const tk = 14;
+          ctx.strokeRect(startX, topY, tk, tk);
+          ctx.strokeRect(startX + w - tk, topY + h - tk, tk, tk);
+          ctx.restore();
+        }
+
+        // Dimension labels (bottom width & right height)
+        ctx.font = '700 20px "Kalam", cursive, sans-serif';
+        ctx.fillStyle = '#1E3A8A';
+        if (topLabel && progress > 0.15) {
+          ctx.fillStyle = '#475569';
+          ctx.font = '600 17px "Kalam", cursive, sans-serif';
+          ctx.fillText(topLabel, startX, topY - 12);
+        }
+        ctx.font = '700 20px "Kalam", cursive, sans-serif';
+        ctx.fillStyle = '#EA580C';
+        if (progress > 0.55) {
+          ctx.textAlign = 'center';
+          ctx.fillText(wLabel, startX + w / 2, topY + h + 26);
+          ctx.textAlign = 'left';
+        }
+        if (progress > 0.35) {
+          ctx.fillText(hLabel, startX + w + 14, topY + h / 2 + 6);
+        }
+
+        penTip = p4 > 0
+          ? { x: startX, y: topY + h * (1 - p4) }
+          : p3 > 0
+            ? { x: startX + w * (1 - p3), y: topY + h }
+            : p2 > 0
+              ? { x: startX + w, y: topY + h * p2 }
+              : { x: startX + w * p1, y: topY };
+        break;
+      }
+
+      if (resolvedShape === 'triangle') {
+        const w = Math.max(160, Math.min(resolved.width || 220, 280));
+        const h = Math.max(100, Math.min(resolved.height || 125, 145));
+        const x1 = startX;
+        const y1 = topY + h; // bottom-left (90 deg corner)
+        const x2 = startX + w;
+        const y2 = topY + h; // bottom-right
+        const x3 = startX;
+        const y3 = topY; // top-left
+
+        ctx.strokeStyle = ann.color || '#2563EB';
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        const p1 = Math.min(1, progress / 0.33);
+        const p2 = Math.max(0, Math.min(1, (progress - 0.33) / 0.34));
+        const p3 = Math.max(0, Math.min(1, (progress - 0.67) / 0.33));
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x1 + (x2 - x1) * p1, y1);
+        if (p2 > 0) ctx.lineTo(x2 + (x3 - x2) * p2, y2 + (y3 - y2) * p2);
+        if (p3 > 0) ctx.lineTo(x3, y3 + (y1 - y3) * p3);
+        ctx.stroke();
+
+        if (progress > 0.85) {
+          ctx.save();
+          ctx.strokeStyle = '#EA580C';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x1, y1 - 14, 14, 14);
+          ctx.restore();
+        }
+
+        ctx.font = '700 20px "Kalam", cursive, sans-serif';
+        ctx.fillStyle = '#EA580C';
+        if (progress > 0.3) {
+          ctx.textAlign = 'center';
+          ctx.fillText(cleanMathText(ann.widthLabel || ann.baseLabel || 'b'), (x1 + x2) / 2, y1 + 26);
+          ctx.textAlign = 'left';
+        }
+        if (progress > 0.7) {
+          ctx.fillText(cleanMathText(ann.heightLabel || 'h'), x1 - 46, (y1 + y3) / 2 + 6);
+        }
+
+        penTip = p3 > 0
+          ? { x: x3, y: y3 + (y1 - y3) * p3 }
+          : p2 > 0
+            ? { x: x2 + (x3 - x2) * p2, y: y2 + (y3 - y2) * p2 }
+            : { x: x1 + (x2 - x1) * p1, y: y1 };
+        break;
+      }
+
+      if (resolvedShape === 'circle') {
+        const r = 56;
+        const cx = startX + 90;
+        const cy = topY + 62;
+        ctx.strokeStyle = ann.color || '#2563EB';
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+
+        const circleProg = Math.min(1, progress / 0.75);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2 * circleProg);
+        ctx.stroke();
+
+        // Center dot & radius line
+        if (progress > 0.6) {
+          ctx.fillStyle = '#EA580C';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          const radProg = Math.min(1, (progress - 0.6) / 0.4);
+          ctx.strokeStyle = '#EA580C';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + r * radProg, cy);
+          ctx.stroke();
+
+          if (radProg > 0.6) {
+            ctx.font = '700 20px "Kalam", cursive, sans-serif';
+            ctx.fillStyle = '#EA580C';
+            ctx.fillText(cleanMathText(ann.widthLabel || ann.radiusLabel || 'r'), cx + r * 0.4, cy - 10);
+          }
+        }
+
+        const ang = Math.PI * 2 * circleProg;
+        penTip = { x: cx + Math.cos(ang) * r, y: cy + Math.sin(ang) * r };
+        break;
+      }
+
+      // Phase 2: Hand-drawn 1D Particle Motion Diagram (only for motion/kinematics)
       const trackY = resolved.y;
       const totalWidth = resolved.width;
       const endX = startX + totalWidth;
@@ -994,7 +1172,7 @@ function drawSelectionBox(ctx, ann, resolved = null) {
     y = Math.min(ann.fromY || y, ann.toY || y + h) - 10;
     w = Math.abs((ann.toX || x + w) - (ann.fromX || x)) + 20;
     h = Math.abs((ann.toY || y + h) - (ann.fromY || y)) + 20;
-  } else if (ann.type === 'diagram_motion') {
+  } else if (ann.type === 'diagram_motion' || ann.type === 'diagram') {
     w = r.width || 640;
     h = 90;
     y -= 40;
@@ -1167,6 +1345,7 @@ function getAnnotationPenTip(ann, t, imageRect = null, layoutMap = null, isDefau
       return { x: x + w * t, y: y + h / 2 };
     case 'underline':
       return { x: x + w * t, y: y };
+    case 'diagram':
     case 'diagram_motion': {
       const startX = x || 1040;
       const trackY = y || 250;

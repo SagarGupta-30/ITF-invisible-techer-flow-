@@ -37,17 +37,24 @@ Generate a time-synced whiteboard action timeline choreographed strictly across 
 
 PHASE 1 — Understand the Question (Beginning of audio, starting at ~0.5s):
 - Map spoken sentences continuously from 0.5s onward so there is NEVER an 8–10 second silent gap on the board while the teacher is speaking.
-- EXACT INK/TEXT PIXEL ALIGNMENT (Printed & Handwritten Images): Look carefully at the actual ink/text pixels in the image (whether printed or handwritten). Place "highlight" directly over the exact vertical band of the key phrase (never in empty margin space above the writing), and emit a natural "underline" directly beneath the given values (e.g., "base = 10 & height = 20") at the exact second the teacher reads those numbers aloud.
+- FULL-WIDTH PHRASE HIGHLIGHTING (STRICT): For handwritten/printed questions, estimate the FULL horizontal span (width: typically 220–420 in [0..1000] space, starting at the first letter of the phrase, NOT the left spiral binding/margin!) for "highlight" and "underline" so markings cover the full phrase (e.g., "length 4 cm & breadth 2 cm" and "Area & Perimeter").
+- EXACT INK/TEXT PIXEL ALIGNMENT (Printed & Handwritten Images): Look carefully at the actual ink/text pixels in the image (whether printed or handwritten). Place "highlight" directly over the exact vertical band of the key phrase (never in empty margin space above the writing), and emit a natural "underline" directly beneath the given values at the exact second the teacher reads those numbers aloud.
 - STRICT TEXT-ROW ALIGNMENT: Measure the exact vertical y and height (24–32 in [0..1000] image space) of that specific text/handwriting line—NEVER place a highlight or underline on empty whitespace!
 - Use translucent yellow ("rgba(253, 224, 71, 0.42)") for "highlight" and sketchy red pen ("#DC2626") for "underline" on core equations/given values.
 
-PHASE 2 — Visualize with a Diagram First (Middle of audio):
-- BEFORE writing any algebraic calculus, when the teacher describes the physical scenario:
-  - Emit a "diagram_motion" action in the upper solution whitespace.
-  - Format: { "id": "p2-diagram", "phase": 2, "type": "diagram_motion", "title": "Particle Motion Diagram", "start": <time>, "end": <time>, "x": 540, "y": 180, "width": 380, "height": 110, "startLabel": "t=0, v=0", "endLabel": "t=?, v=0", "color": "#0284C7" }
+PHASE 2 — Visualize with a Shape-Aware Diagram First (Middle of audio):
+- When the question involves a geometric shape or physical motion, emit a "diagram" action in the upper right solution whitespace:
+  - Format: { "id": "p2-diagram", "phase": 2, "type": "diagram", "shape": "rectangle" | "triangle" | "circle" | "motion", "widthLabel": "4 cm", "heightLabel": "2 cm", "label": "Rectangle (4 cm × 2 cm)", "start": <time>, "end": <time>, "x": 540, "y": 175, "width": 240, "height": 115, "color": "#2563EB" }
+  - NEVER emit "Motion: s(t)" or "motion" shape unless the question is actually about kinematics/motion!
 
-PHASE 3 — Student-Friendly, Voice-Matched Derivation & Final Answer:
+PHASE 3 — Complete Multi-Part Derivations & Final Answer:
 - Start writing the first solution step ("write") as soon as the teacher begins solving/calculating (typically around 25%–35% of the audio duration), and space each "write" action across the spoken segments where each step is spoken—NEVER bunch all "write" steps into the final 5 seconds!
+- COMPLETE MULTI-PART SOLUTIONS: When a question asks for TWO quantities (e.g., "Find Area & Perimeter"), write BOTH complete derivations concisely so neither gets cut off:
+  1. "Given: L = 4 cm, B = 2 cm"
+  2. "Area = L × B = 4 × 2 = 8 cm²"
+  3. "Perimeter = 2(L + B) = 2(4 + 2) = 12 cm"
+  4. Final green "box" ("#16A34A") around the last answer step!
+- Ensure ALL "write" + "box" steps finish cleanly at least 0.8s before the audio ends (totalDuration - 0.8)!
 - Format right-panel "write" steps cleanly using standard textbook/teacher Unicode notation matching the teacher's voice (NEVER output raw LaTeX like \frac, \times, \sqrt — always use ½, ×, √, ², ₁, ₂):
   1. Write the given values clearly (e.g., "Given: b = 10, h = 20").
   2. Write the standard formula clearly (e.g., "Area = ½ × b × h").
@@ -188,6 +195,9 @@ function normalizeActions(rawActions = [], targetDuration = null, isWhisperAncho
       ...act,
       title: act.title ? cleanMathText(act.title) : act.title,
       text: act.text !== undefined ? cleanMathText(act.text) : act.text,
+      label: act.label ? cleanMathText(act.label) : act.label,
+      widthLabel: act.widthLabel ? cleanMathText(act.widthLabel) : act.widthLabel,
+      heightLabel: act.heightLabel ? cleanMathText(act.heightLabel) : act.heightLabel,
       startLabel: act.startLabel ? cleanMathText(act.startLabel) : act.startLabel,
       endLabel: act.endLabel ? cleanMathText(act.endLabel) : act.endLabel,
       motionLabel: act.motionLabel ? cleanMathText(act.motionLabel) : act.motionLabel,
@@ -230,11 +240,12 @@ function normalizeActions(rawActions = [], targetDuration = null, isWhisperAncho
   }
 
   // Enforce sequential voice-to-writing resonance guard on `write` steps:
-  // Keep each `write` step anchored while ensuring minimum 0.65s sequential gap and clamping within targetDuration
+  // Keep each `write` step anchored while ensuring minimum 0.65s sequential gap and finishing >= 0.8s before audio end
+  const maxSafeEnd = targetDuration ? Math.max(1.5, targetDuration - 0.8) : null;
   let prevWriteStart = null;
   actions = actions.map((act) => {
     if (act.type !== 'write') {
-      const clampedEnd = targetDuration ? Math.min(targetDuration, act.end) : act.end;
+      const clampedEnd = maxSafeEnd ? Math.min(maxSafeEnd, act.end) : act.end;
       const clampedStart = Math.min(act.start, Math.max(0, clampedEnd - 0.3));
       return { ...act, start: clampedStart, startTime: clampedStart, end: clampedEnd, endTime: clampedEnd };
     }
@@ -243,12 +254,12 @@ function normalizeActions(rawActions = [], targetDuration = null, isWhisperAncho
     if (prevWriteStart !== null && s < prevWriteStart + 0.65) {
       s = Math.round((prevWriteStart + 0.65) * 100) / 100;
     }
-    if (targetDuration) {
-      s = Math.min(s, Math.max(0, targetDuration - 0.6));
+    if (maxSafeEnd) {
+      s = Math.min(s, Math.max(0, maxSafeEnd - 0.6));
     }
     let e = Math.max(s + 0.6, act.end);
-    if (targetDuration) {
-      e = Math.min(e, targetDuration);
+    if (maxSafeEnd) {
+      e = Math.min(e, maxSafeEnd);
     }
     s = Math.round(s * 100) / 100;
     e = Math.round(e * 100) / 100;
@@ -498,8 +509,9 @@ Gemini Vision is temporarily unavailable, so you must choreograph the entire Sma
 - MANDATORY COMPLETENESS: Your JSON "actions" array MUST include BOTH Phase 1 ("highlight"/"underline" on the left) AND all Phase 3 ("write" derivation steps and final "box") spanning from 0.5s to ${totalAudioDuration}s. Never stop after Phase 1!
 - HONOR FORMATTING CONSTRAINTS: If the teacher mentions a rounding/unit instruction (e.g. "to 1 decimal place", "in terms of π", "in km/h"), include that exact evaluated value (e.g. "c = √61 ≈ 7.8") in the final boxed step.
 - NEVER invent unrelated formulas or placeholder steps. Every "write" step must reflect the exact math/concepts spoken in the transcript.
-- Place Phase 1 "highlight" / "underline" cues on the left question area (x: 80..320, y: 180..450) when the teacher reads the problem statement.
-- Only emit "diagram_motion" if the teacher actually describes physical motion; otherwise start derivations cleanly in the right solution area (x: 540, y: 260, incrementing y by 75 per line).
+- Place Phase 1 "highlight" / "underline" cues across the full phrase width (width: 220–420, starting on the first letter, NOT the left margin) when the teacher reads the problem statement.
+- Emit a shape-aware "diagram" action ({ "type": "diagram", "shape": "rectangle" | "triangle" | "circle" | "motion", "widthLabel": "...", "heightLabel": "...", "label": "..." }) in the upper right solution area (x: 540, y: 175) when helpful. Never use "motion" for geometry problems!
+- When a question asks for TWO quantities (e.g., Area & Perimeter), include BOTH complete derivations concisely and finish all "write" + "box" steps at least 0.8s before ${totalAudioDuration}s.
 - Frame the final spoken answer with "type": "box" (color: "#16A34A"). ONLY emit a "circle" action in the lower half of the slide (y: 560..860) if the teacher explicitly announces an MCQ option letter (e.g., "Option A/B/C/D"); if it is a subjective / worked-example problem with no MCQ options, DO NOT emit any "circle" action!
 - Set each "write" step's "start" to the exact word timestamp where the teacher begins saying that equation/value, and set "end" to the exact word timestamp where the teacher finishes saying that line.
 - Lock every action's "start" and "end" timestamp to the exact spoken word timestamps below, and set "totalDuration": ${totalAudioDuration}.
