@@ -29,10 +29,18 @@ export default function WelcomeTransition({ user, isNewUser = false, onComplete 
   const displayName = user?.name || 'Educator';
 
   return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100 flex items-center justify-center p-6 relative overflow-hidden">
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[520px] bg-indigo-600/15 rounded-full blur-3xl pointer-events-none" />
+    <div className="min-h-screen text-slate-100 flex items-center justify-center p-6 relative overflow-hidden">
+      {/* Animated virtual classroom GIF background */}
+      <img
+        src="/welcome-greet.gif"
+        alt=""
+        aria-hidden="true"
+        className="fixed inset-0 w-full h-full object-contain md:object-cover object-center pointer-events-none select-none z-0"
+      />
+      {/* Dark navy readability scrim */}
+      <div className="fixed inset-0 bg-gradient-to-br from-[#070b18]/62 via-[#0b1126]/55 to-[#070b18]/68 pointer-events-none z-0" />
 
-      <div className="w-full max-w-md bg-[#151E32]/90 backdrop-blur-2xl border border-slate-700/80 rounded-3xl p-8 text-center shadow-2xl shadow-black/50 relative z-10 animate-in fade-in zoom-in-95 duration-300">
+      <div className="w-full max-w-md bg-[#0d1328]/72 backdrop-blur-xl border border-white/20 rounded-3xl p-8 text-center shadow-[0_25px_70px_rgba(0,0,0,0.65)] relative z-10 animate-in fade-in zoom-in-95 duration-300">
         {/* Animated Sparkle + Checkmark Badge */}
         <div className="relative w-20 h-20 mx-auto mb-6">
           <div className="absolute inset-0 rounded-full bg-emerald-500/20 animate-ping" />
@@ -46,7 +54,7 @@ export default function WelcomeTransition({ user, isNewUser = false, onComplete 
           {isNewUser ? `Welcome, ${displayName}!` : `Welcome back, ${displayName}!`}
         </h1>
 
-        <p className="text-sm text-slate-400 mb-6">
+        <p className="text-sm text-slate-300 mb-6">
           Preparing your AI SmartBoard Studio...
         </p>
 
