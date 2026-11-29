@@ -30,6 +30,13 @@ export default function LandingPage({ user, onLogout, onLaunchDemo, onGenerateWi
   const [generationStep, setGenerationStep] = useState(0);
   const [errorMessage, setErrorMessage] = useState(null);
 
+  const isGuest =
+    user?.provider?.toLowerCase() === 'guest' ||
+    user?.id === 'usr-guest-reviewer' ||
+    user?.id === 'guest';
+  const [guestUses, setGuestUses] = useState(() => Number(localStorage.getItem('itf_guest_uses') || 0));
+  const [showSignUpGate, setShowSignUpGate] = useState(false);
+
   const audioRef = useRef(null);
   const slideInputRef = useRef(null);
   const audioInputRef = useRef(null);
@@ -268,6 +275,11 @@ export default function LandingPage({ user, onLogout, onLaunchDemo, onGenerateWi
   const handleGenerate = async () => {
     setErrorMessage(null);
 
+    if (isGuest && guestUses >= 1) {
+      setShowSignUpGate(true);
+      return;
+    }
+
     if (!slideFile && !audioFile) {
       setErrorMessage('Please upload both a Question Image and a Teacher Audio explanation, or launch the instant demo.');
       return;
@@ -361,6 +373,12 @@ export default function LandingPage({ user, onLogout, onLaunchDemo, onGenerateWi
 
       const rawLesson = data.lesson || data.project || data;
       const normalizedLesson = normalizeLesson(rawLesson, slideFile, audioFile, audioDuration);
+
+      if (isGuest) {
+        const nextUses = guestUses + 1;
+        localStorage.setItem('itf_guest_uses', String(nextUses));
+        setGuestUses(nextUses);
+      }
 
       setIsGenerating(false);
       onGenerateWithFiles({
@@ -693,6 +711,34 @@ export default function LandingPage({ user, onLogout, onLaunchDemo, onGenerateWi
             </div>
           )}
 
+          {/* Guest Trial Status Pill / Notice Banner */}
+          {isGuest && guestUses === 0 && (
+            <div className="mt-5 flex justify-center">
+              <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <span>Guest Trial: 1 Free Lesson Remaining</span>
+              </span>
+            </div>
+          )}
+
+          {isGuest && guestUses >= 1 && (
+            <div className="mt-5 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs text-amber-200">
+                <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Free Guest Trial Completed — Sign up to create unlimited lessons.</span>
+              </div>
+              {onLogout && (
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shrink-0 transition-colors"
+                >
+                  Sign Up Free →
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Primary CTA Button */}
           <div className="mt-6">
             <button
@@ -764,6 +810,52 @@ export default function LandingPage({ user, onLogout, onLaunchDemo, onGenerateWi
       <footer className="w-full border-t border-slate-800/60 py-6 text-center text-xs text-slate-500">
         ITF (Invisible Teacher Flow) • AI-Powered EdTech SmartBoard Player & Output Studio
       </footer>
+
+      {/* GUEST SIGN-UP GATE MODAL */}
+      {showSignUpGate && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#151E32] border border-slate-700 rounded-2xl shadow-2xl p-6 sm:p-7 relative animate-in fade-in zoom-in-95 duration-150">
+            <button
+              type="button"
+              onClick={() => setShowSignUpGate(false)}
+              className="absolute right-4 top-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center mb-4">
+              <Sparkles className="w-6 h-6 text-indigo-400" />
+            </div>
+
+            <h3 className="text-xl font-bold text-white mb-2">
+              You&apos;ve Used Your 1 Free Guest Lesson
+            </h3>
+            <p className="text-sm text-slate-400 leading-relaxed mb-6">
+              Create a free ITF Educator Account with Google, Mobile OTP, or Email to continue generating synced SmartBoard lessons.
+            </p>
+
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSignUpGate(false);
+                  onLogout?.();
+                }}
+                className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+              >
+                <span>Sign Up to Continue →</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSignUpGate(false)}
+                className="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-semibold text-sm transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

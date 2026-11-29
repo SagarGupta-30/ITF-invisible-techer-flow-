@@ -368,8 +368,12 @@ export default function AuthPage({ onAuthSuccess }) {
     }
   };
 
+  const guestUses = Number(localStorage.getItem('itf_guest_uses') || 0);
+  const guestTrialExhausted = guestUses >= 1;
+
   // Guest Demo Access
   const handleGuestAccess = () => {
+    if (guestTrialExhausted) return;
     const guestUser = {
       id: 'usr-guest-reviewer',
       name: 'Guest Reviewer',
@@ -502,11 +506,20 @@ export default function AuthPage({ onAuthSuccess }) {
             <button
               type="button"
               onClick={handleGuestAccess}
-              className="w-full py-2.5 px-4 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/80 hover:border-indigo-500/40 text-xs font-semibold text-slate-300 hover:text-white transition-all flex items-center justify-center gap-2"
+              disabled={guestTrialExhausted}
+              className={`w-full py-2.5 px-4 rounded-xl border text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
+                guestTrialExhausted
+                  ? 'bg-slate-900/50 border-slate-800 text-slate-500 cursor-not-allowed'
+                  : 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/80 hover:border-indigo-500/40 text-slate-300 hover:text-white'
+              }`}
             >
-              <ShieldCheck className="w-4 h-4 text-amber-400" />
-              <span>Quick Demo Access (Guest)</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ShieldCheck className={`w-4 h-4 ${guestTrialExhausted ? 'text-slate-600' : 'text-amber-400'}`} />
+              <span>
+                {guestTrialExhausted
+                  ? 'Guest Trial Used — Sign Up Free Above'
+                  : 'Quick Demo Access (Guest • 1 Free Lesson)'}
+              </span>
+              {!guestTrialExhausted && <ArrowRight className="w-3.5 h-3.5" />}
             </button>
           </div>
         </div>
