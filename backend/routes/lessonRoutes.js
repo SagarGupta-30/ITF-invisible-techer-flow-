@@ -48,10 +48,10 @@ router.get('/health', (req, res) => {
 });
 
 /**
- * GET /api/lessons
+ * GET /api/lessons (and /api/projects alias)
  * Returns recent lessons for reloading past SmartBoard sessions
  */
-router.get('/lessons', async (req, res, next) => {
+async function listRecentLessons(req, res, next) {
   try {
     let lessons = [];
 
@@ -65,12 +65,16 @@ router.get('/lessons', async (req, res, next) => {
       success: true,
       count: lessons.length,
       source: isDbConnected() ? "mongodb" : "in-memory",
-      lessons
+      lessons,
+      projects: lessons
     });
   } catch (err) {
     next(err);
   }
-});
+}
+
+router.get('/lessons', listRecentLessons);
+router.get('/projects', listRecentLessons);
 
 /**
  * GET /api/lessons/:id

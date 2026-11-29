@@ -187,10 +187,10 @@ export default function OutputStudio({
         togglePlay();
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
-        skipTime(-5);
+        skipTime(-2);
       } else if (e.code === 'ArrowRight') {
         e.preventDefault();
-        skipTime(5);
+        skipTime(2);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -571,7 +571,7 @@ export default function OutputStudio({
             </div>
             
             <h3 className="text-lg font-bold text-white mb-1">
-              🎬 Exporting Synced Lesson
+              🎬 Recording Synced Video: {exportProgress.formattedCurrent || '00:00'} / {exportProgress.formattedTotal || '00:55'}...
             </h3>
             <p className="text-xs text-slate-400 mb-5">
               Recording 60fps canvas strokes, handwriting, diagram & teacher audio track synchronously...

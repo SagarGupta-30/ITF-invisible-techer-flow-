@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   Sparkles, 
   Upload, 
@@ -15,11 +15,91 @@ import {
   X,
   Volume2,
   AlertCircle,
-  LogOut
+  LogOut,
+  Home,
+  LayoutDashboard,
+  Clock,
+  BookOpen
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 
-export default function LandingPage({ user, onLogout, onLaunchDemo, onGenerateWithFiles }) {
+const SAMPLE_PRESETS = [
+  {
+    id: 'preset-kinematics',
+    title: 'Kinematics Motion (s = 6t² - t³)',
+    topic: 'Physics • 1D Motion',
+    durationLabel: '00:55',
+    isKinematicsDemo: true
+  },
+  {
+    id: 'preset-triangle',
+    title: 'Right Triangle Hypotenuse (a=5, b=6)',
+    topic: 'Geometry • Pythagoras',
+    durationLabel: '00:24',
+    lesson: {
+      _id: 'preset-triangle-lesson',
+      title: 'Right Triangle Hypotenuse',
+      topic: 'Geometry • Pythagoras',
+      totalDuration: 24,
+      duration: 24,
+      isDefaultDemo: false,
+      question: {
+        title: 'Pythagorean Theorem',
+        text: 'A right-angled triangle has legs a = 5 cm and b = 6 cm. Find the hypotenuse c to 1 decimal place.',
+        equation: 'c² = a² + b²',
+        subtext: 'Give your answer to 1 decimal place.',
+        options: []
+      },
+      actions: [
+        { id: 'tri-1', phase: 1, type: 'highlight', title: 'Highlight given legs', start: 0.5, end: 3.0, x: 160, y: 260, width: 520, height: 32, color: 'rgba(253, 224, 71, 0.42)' },
+        { id: 'tri-2', phase: 2, type: 'diagram', shape: 'triangle', widthLabel: 'b = 6 cm', heightLabel: 'a = 5 cm', label: 'Right Triangle', start: 3.5, end: 7.0, x: 540, y: 175, width: 220, height: 120, color: '#2563EB' },
+        { id: 'tri-3', phase: 3, type: 'write', title: 'Given values', start: 7.5, end: 10.5, x: 540, y: 310, text: 'Given: a = 5 cm, b = 6 cm', color: '#1E3A8A' },
+        { id: 'tri-4', phase: 3, type: 'write', title: 'Pythagorean formula', start: 11.0, end: 14.0, x: 540, y: 380, text: 'c² = a² + b² = 5² + 6²', color: '#1E3A8A' },
+        { id: 'tri-5', phase: 3, type: 'write', title: 'Evaluate sum', start: 14.5, end: 18.0, x: 540, y: 450, text: 'c² = 25 + 36 = 61', color: '#1E3A8A' },
+        { id: 'tri-6', phase: 3, type: 'write', title: 'Final answer', start: 18.5, end: 22.0, x: 540, y: 520, text: 'c = √61 ≈ 7.8 cm', color: '#059669' },
+        { id: 'tri-7', phase: 3, type: 'box', title: 'Box final answer', start: 22.0, end: 23.2, x: 530, y: 500, width: 240, height: 55, color: '#16A34A' }
+      ]
+    }
+  },
+  {
+    id: 'preset-square',
+    title: 'Square Area & Perimeter (side = 2 cm)',
+    topic: 'Geometry • Mensuration',
+    durationLabel: '00:22',
+    lesson: {
+      _id: 'preset-square-lesson',
+      title: 'Square Area & Perimeter',
+      topic: 'Geometry • Mensuration',
+      totalDuration: 22,
+      duration: 22,
+      isDefaultDemo: false,
+      question: {
+        title: 'Square Mensuration',
+        text: 'Find the Area & Perimeter of a square with side 2 cm.',
+        equation: 'Area = side², Perimeter = 4 × side',
+        subtext: '',
+        options: []
+      },
+      actions: [
+        { id: 'sq-1', phase: 1, type: 'highlight', title: 'Highlight side = 2 cm', start: 0.5, end: 2.8, x: 160, y: 260, width: 320, height: 32, color: 'rgba(253, 224, 71, 0.42)' },
+        { id: 'sq-2', phase: 2, type: 'diagram', shape: 'rectangle', widthLabel: '2 cm', heightLabel: '2 cm', label: 'Square (2 cm × 2 cm)', start: 3.2, end: 6.8, x: 540, y: 175, width: 190, height: 120, color: '#2563EB' },
+        { id: 'sq-3', phase: 3, type: 'write', title: 'Given side', start: 7.2, end: 10.0, x: 540, y: 310, text: 'Given: side = 2 cm', color: '#1E3A8A' },
+        { id: 'sq-4', phase: 3, type: 'write', title: 'Compute Area', start: 10.5, end: 15.0, x: 540, y: 380, text: 'Area = side² = 2² = 4 cm²', color: '#1E3A8A' },
+        { id: 'sq-5', phase: 3, type: 'write', title: 'Compute Perimeter', start: 15.5, end: 20.0, x: 540, y: 450, text: 'Perimeter = 4 × 2 = 8 cm', color: '#059669' },
+        { id: 'sq-6', phase: 3, type: 'box', title: 'Box final answer', start: 20.0, end: 21.2, x: 530, y: 430, width: 290, height: 55, color: '#16A34A' }
+      ]
+    }
+  }
+];
+
+export default function LandingPage({
+  user,
+  onLogout,
+  onGoWelcomeHome,
+  onLaunchDemo,
+  onOpenPresetOrSaved,
+  onGenerateWithFiles
+}) {
   const [slideFile, setSlideFile] = useState(null);
   const [slidePreview, setSlidePreview] = useState(null);
   const [audioFile, setAudioFile] = useState(null);
@@ -36,6 +116,24 @@ export default function LandingPage({ user, onLogout, onLaunchDemo, onGenerateWi
     user?.id === 'guest';
   const [guestUses, setGuestUses] = useState(() => Number(localStorage.getItem('itf_guest_uses') || 0));
   const [showSignUpGate, setShowSignUpGate] = useState(false);
+  const [recentLessons, setRecentLessons] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE_URL}/api/projects`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        const list = Array.isArray(data.projects) ? data.projects : (Array.isArray(data.lessons) ? data.lessons : []);
+        setRecentLessons(list.slice(0, 6));
+      })
+      .catch(() => {
+        // Ignore offline/backend-down silently on dashboard
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const audioRef = useRef(null);
   const slideInputRef = useRef(null);
@@ -431,6 +529,27 @@ export default function LandingPage({ user, onLogout, onLaunchDemo, onGenerateWi
             </div>
           </div>
 
+          {/* Navigation Pills */}
+          <nav className="hidden md:flex items-center gap-1.5 p-1 rounded-full bg-slate-900/90 border border-slate-800">
+            {onGoWelcomeHome && (
+              <button
+                type="button"
+                onClick={onGoWelcomeHome}
+                className="px-4 py-1.5 rounded-full text-xs font-semibold text-slate-400 hover:text-white transition-colors flex items-center gap-1.5"
+              >
+                <Home className="w-3.5 h-3.5" />
+                <span>Welcome Home</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="px-4 py-1.5 rounded-full text-xs font-semibold bg-indigo-600 text-white shadow-sm flex items-center gap-1.5"
+            >
+              <LayoutDashboard className="w-3.5 h-3.5" />
+              <span>Work Dashboard</span>
+            </button>
+          </nav>
+
           {/* Right Navigation Controls */}
           <div className="flex items-center gap-3">
             {user && (
@@ -768,6 +887,92 @@ export default function LandingPage({ user, onLogout, onLaunchDemo, onGenerateWi
           </div>
 
         </div>
+
+        {/* QUICK-TEST SAMPLE LESSONS STRIP */}
+        <section className="mt-10 w-full">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+              <Zap className="w-4 h-4 text-amber-400" />
+              <span>Quick-Test Sample Lessons</span>
+            </h2>
+            <span className="text-xs text-slate-500">1-click instant SmartBoard previews</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {SAMPLE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  if (preset.isKinematicsDemo) {
+                    onLaunchDemo?.();
+                  } else if (preset.lesson) {
+                    const normalized = normalizeLesson(preset.lesson, null, null, preset.lesson.totalDuration);
+                    onOpenPresetOrSaved?.(normalized);
+                  }
+                }}
+                className="text-left p-4 rounded-xl bg-[#151E32]/75 hover:bg-[#1A2540] border border-slate-800 hover:border-indigo-500/50 transition-all group flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-indigo-400 mb-0.5">{preset.topic}</div>
+                  <div className="text-sm font-bold text-white truncate group-hover:text-indigo-200 transition-colors">
+                    {preset.title}
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    <span>{preset.durationLabel}</span>
+                  </div>
+                </div>
+                <div className="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0 group-hover:bg-indigo-600 group-hover:text-white text-indigo-300 transition-colors">
+                  <Play className="w-3.5 h-3.5 ml-0.5" />
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* YOUR RECENT LESSONS */}
+        {recentLessons.length > 0 && (
+          <section className="mt-10 w-full">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-sky-400" />
+                <span>Your Recent Lessons</span>
+              </h2>
+              <span className="text-xs text-slate-500">{recentLessons.length} saved</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {recentLessons.map((item) => (
+                <button
+                  key={item._id || item.contentHash || item.title}
+                  type="button"
+                  onClick={() => {
+                    const normalized = normalizeLesson(item, null, null, item.totalDuration);
+                    onOpenPresetOrSaved?.(normalized);
+                  }}
+                  className="text-left p-4 rounded-xl bg-[#151E32]/60 hover:bg-[#1A2540] border border-slate-800 hover:border-sky-500/40 transition-all group flex flex-col justify-between"
+                >
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/25 truncate max-w-[160px]">
+                      {item.topic || 'SmartBoard Lesson'}
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                      {Math.round(item.totalDuration || item.duration || 30)}s
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-white truncate group-hover:text-sky-200 transition-colors">
+                    {item.title || 'Saved SmartBoard Lesson'}
+                  </div>
+                  <div className="text-xs text-slate-400 mt-2 flex items-center justify-between">
+                    <span>{(item.actions || []).length} steps</span>
+                    <span className="text-indigo-400 font-semibold group-hover:translate-x-0.5 transition-transform">
+                      Open →
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* 3-COLUMN VALUE STRIP */}
         <div className="mt-16 w-full grid grid-cols-1 md:grid-cols-3 gap-6">

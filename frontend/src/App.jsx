@@ -1,6 +1,7 @@
 import React, { useState, useEffect, Component } from 'react';
 import AuthPage from './components/AuthPage';
 import WelcomeTransition from './components/WelcomeTransition';
+import WelcomeHome from './components/WelcomeHome';
 import LandingPage from './components/LandingPage';
 import OutputStudio from './components/OutputStudio';
 import { physicsDemoLesson } from './data/physicsDemoData';
@@ -68,7 +69,7 @@ export default function App() {
   });
   const [showWelcome, setShowWelcome] = useState(false);
   const [isNewUser, setIsNewUser] = useState(false);
-  const [view, setView] = useState('landing'); // 'landing' | 'studio'
+  const [view, setView] = useState('landing'); // 'welcome' | 'landing' | 'studio'
   const [currentLesson, setCurrentLesson] = useState(physicsDemoLesson);
   const [slidePreview, setSlidePreview] = useState(null);
   const [audioFile, setAudioFile] = useState(null);
@@ -79,7 +80,7 @@ export default function App() {
     setUser(authenticatedUser);
     setIsNewUser(Boolean(isNew));
     setShowWelcome(true);
-    setView('landing');
+    setView('welcome');
   };
 
   const handleLogout = () => {
@@ -173,6 +174,16 @@ export default function App() {
     setView('landing');
   };
 
+  const handleOpenPresetOrSaved = (lessonObj) => {
+    if (!lessonObj) return;
+    setCurrentLesson(lessonObj);
+    setSlidePreview(lessonObj.imageDataUrl || lessonObj.imageUrl || null);
+    setAudioFile(null);
+    setAudioUrl(lessonObj.audioUrl || null);
+    setIsDemo(Boolean(lessonObj.isDefaultDemo));
+    setView('studio');
+  };
+
   return (
     <div className="w-full min-h-screen bg-[#0B1120] text-slate-100 font-sans selection:bg-indigo-500 selection:text-white">
       {!user ? (
@@ -183,11 +194,21 @@ export default function App() {
           isNewUser={isNewUser}
           onComplete={() => setShowWelcome(false)}
         />
+      ) : view === 'welcome' ? (
+        <WelcomeHome
+          user={user}
+          isNewUser={isNewUser}
+          onOpenDashboard={() => setView('landing')}
+          onTryDemo={handleLaunchDemo}
+          onLogout={handleLogout}
+        />
       ) : view === 'landing' ? (
         <LandingPage
           user={user}
           onLogout={handleLogout}
+          onGoWelcomeHome={() => setView('welcome')}
           onLaunchDemo={handleLaunchDemo}
+          onOpenPresetOrSaved={handleOpenPresetOrSaved}
           onGenerateWithFiles={handleGenerateWithFiles}
         />
       ) : (
