@@ -510,7 +510,7 @@ export default function LandingPage({
           }}
           alt=""
           aria-hidden="true"
-          className="w-[780px] max-w-[90vw] opacity-[0.16] mix-blend-lighten [mask-image:radial-gradient(circle,black_40%,transparent_75%)]"
+          className="w-[780px] max-w-[90vw] opacity-[0.34] brightness-150 contrast-125 saturate-125 mix-blend-lighten [mask-image:radial-gradient(circle,black_45%,transparent_76%)]"
         />
       </div>
 
