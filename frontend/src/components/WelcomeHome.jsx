@@ -67,7 +67,7 @@ export default function WelcomeHome({
           }}
           alt=""
           aria-hidden="true"
-          className="w-[780px] max-w-[90vw] opacity-[0.44] brightness-[1.7] contrast-125 saturate-125 mix-blend-lighten [mask-image:radial-gradient(circle,black_48%,transparent_78%)]"
+          className="w-[780px] max-w-[90vw] opacity-[0.11] brightness-90 contrast-105 saturate-95 mix-blend-lighten [mask-image:radial-gradient(circle,black_38%,transparent_72%)]"
         />
       </div>
 
@@ -103,7 +103,7 @@ export default function WelcomeHome({
             <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-white via-indigo-100 to-purple-200 bg-clip-text text-transparent leading-[1.15]">
               {isNewUser ? `Welcome, ${firstName}!` : `Welcome Back, ${firstName}!`}
             </h1>
-            <p className="text-slate-300 text-base sm:text-lg mt-4 max-w-xl leading-relaxed">
+            <p className="text-slate-300 text-base sm:text-lg mt-4 max-w-xl leading-relaxed drop-shadow-[0_2px_10px_rgba(7,11,24,0.95)]">
               Your AI SmartBoard Studio is ready. Upload any question image and voice recording to generate 60fps synchronized whiteboard lessons.
             </p>
 

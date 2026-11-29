@@ -117,23 +117,38 @@ export default function LandingPage({
     user?.id === 'guest';
   const [guestUses, setGuestUses] = useState(() => Number(localStorage.getItem('itf_guest_uses') || 0));
   const [showSignUpGate, setShowSignUpGate] = useState(false);
-  const [recentLessons, setRecentLessons] = useState([]);
+  // Seed recentLessons from localStorage immediately (instant render), then merge backend lessons
+  const [recentLessons, setRecentLessons] = useState(() => {
+    try {
+      const saved = localStorage.getItem('itf_recent_lessons');
+      return saved ? JSON.parse(saved) : [];
+    } catch { return []; }
+  });
 
   useEffect(() => {
     let active = true;
     fetch(`${API_BASE_URL}/api/projects`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        const list = Array.isArray(data.projects) ? data.projects : (Array.isArray(data.lessons) ? data.lessons : []);
-        setRecentLessons(list.slice(0, 6));
+      .then((backendData) => {
+        if (!active || !backendData) return;
+        const backendList = Array.isArray(backendData.projects)
+          ? backendData.projects
+          : Array.isArray(backendData.lessons) ? backendData.lessons : [];
+        if (backendList.length === 0) return;
+        setRecentLessons((prev) => {
+          // Merge: local-first, dedupe by _id/contentHash/title, keep newest 10
+          const merged = [...prev];
+          backendList.forEach((item) => {
+            const key = item._id || item.contentHash || item.title;
+            if (!merged.some((x) => (x._id || x.contentHash || x.title) === key)) {
+              merged.push(item);
+            }
+          });
+          return merged.slice(0, 10);
+        });
       })
-      .catch(() => {
-        // Ignore offline/backend-down silently on dashboard
-      });
-    return () => {
-      active = false;
-    };
+      .catch(() => { /* backend offline — localStorage copy still shows */ });
+    return () => { active = false; };
   }, []);
 
   const audioRef = useRef(null);
@@ -473,6 +488,21 @@ export default function LandingPage({
       const rawLesson = data.lesson || data.project || data;
       const normalizedLesson = normalizeLesson(rawLesson, slideFile, audioFile, audioDuration);
 
+      // Persist newly generated lesson to recentLessons (prepend, dedupe, cap at 10)
+      setRecentLessons((prev) => {
+        const newEntry = {
+          ...normalizedLesson,
+          _id: normalizedLesson._id || `gen-${Date.now()}`,
+          createdAt: new Date().toISOString(),
+          isSample: false,
+        };
+        const key = newEntry._id;
+        const deduped = [newEntry, ...prev.filter((x) => (x._id || x.contentHash || x.title) !== key)];
+        const updated = deduped.slice(0, 10);
+        try { localStorage.setItem('itf_recent_lessons', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+
       if (isGuest) {
         const nextUses = guestUses + 1;
         localStorage.setItem('itf_guest_uses', String(nextUses));
@@ -804,95 +834,99 @@ export default function LandingPage({
 
         </div>
 
-        {/* QUICK-TEST / RECENT LESSONS STRIP — always shows min 3 */}
-        <section className="mt-10 w-full">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]" />
-              <span>{recentLessons.length > 0 ? 'Your Lessons & Samples' : 'Quick-Test Sample Lessons'}</span>
-            </h2>
-            <span className="text-xs text-slate-500">1-click instant SmartBoard previews</span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {(() => {
-              // Build a combined list: recent user lessons first, then pad with presets up to min 3
-              const recentCards = recentLessons.slice(0, 3).map((item) => ({
-                _type: 'recent',
-                key: item._id || item.contentHash || item.title,
-                item,
-              }));
-              const needed = Math.max(0, 3 - recentCards.length);
-              const presetCards = SAMPLE_PRESETS.slice(0, needed).map((preset) => ({
-                _type: 'preset',
-                key: preset.id,
-                preset,
-              }));
-              return [...recentCards, ...presetCards].slice(0, 3);
-            })().map((card) => {
-              if (card._type === 'recent') {
-                const item = card.item;
-                return (
-                  <button
-                    key={card.key}
-                    type="button"
-                    onClick={() => {
-                      const normalized = normalizeLesson(item, null, null, item.totalDuration);
-                      onOpenPresetOrSaved?.(normalized);
-                    }}
-                    className="text-left p-4 rounded-xl bg-[#090d1c]/72 backdrop-blur-md border border-white/[0.10] hover:bg-[#0d1428]/80 hover:border-sky-500/40 transition-all group flex flex-col justify-between"
-                  >
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/25 truncate max-w-[160px]">
-                        {item.topic || 'SmartBoard Lesson'}
-                      </span>
-                      <span className="text-[11px] font-mono text-slate-400 shrink-0">
-                        {Math.round(item.totalDuration || item.duration || 30)}s
-                      </span>
-                    </div>
-                    <div className="text-sm font-bold text-white truncate group-hover:text-sky-200 transition-colors">
-                      {item.title || 'Saved SmartBoard Lesson'}
-                    </div>
-                    <div className="text-xs text-slate-400 mt-2 flex items-center justify-between">
-                      <span>{(item.actions || []).length} steps</span>
-                      <span className="text-indigo-400 font-semibold group-hover:translate-x-0.5 transition-transform">Open →</span>
-                    </div>
-                  </button>
-                );
-              }
-              // preset card
-              const preset = card.preset;
-              return (
-                <button
-                  key={card.key}
-                  type="button"
-                  onClick={() => {
-                    if (preset.isKinematicsDemo) {
-                      onLaunchDemo?.();
-                    } else if (preset.lesson) {
-                      const normalized = normalizeLesson(preset.lesson, null, null, preset.lesson.totalDuration);
-                      onOpenPresetOrSaved?.(normalized);
-                    }
-                  }}
-                  className="text-left p-4 rounded-xl bg-[#090d1c]/72 backdrop-blur-md border border-white/[0.10] hover:bg-[#0d1428]/80 hover:border-indigo-500/50 transition-all group flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-semibold text-indigo-400 mb-0.5">{preset.topic}</div>
-                    <div className="text-sm font-bold text-white truncate group-hover:text-indigo-200 transition-colors">
-                      {preset.title}
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      <span>{preset.durationLabel}</span>
-                    </div>
-                  </div>
-                  <div className="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0 group-hover:bg-indigo-600 group-hover:text-white text-indigo-300 transition-colors">
-                    <Play className="w-3.5 h-3.5 ml-0.5" />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+        {/* DYNAMIC RECENT / SAMPLE LESSONS STRIP — always 3 cards, newest first */}
+        {(() => {
+          const hasGenerated = recentLessons.length > 0;
+          // displayedLessons: up to 3 real lessons first, pad with samples
+          const realCards = recentLessons.slice(0, 3);
+          const samplePad = SAMPLE_PRESETS.slice(0, Math.max(0, 3 - realCards.length));
+          const displayedLessons = [...realCards, ...samplePad].slice(0, 3);
+
+          return (
+            <section className="mt-10 w-full">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]" />
+                  <span>{hasGenerated ? 'Recent Generated Lessons' : 'Quick-Test Sample Lessons'}</span>
+                </h2>
+                <span className="text-xs text-slate-500">
+                  {hasGenerated ? `Latest ${Math.min(recentLessons.length, 3)} lesson${Math.min(recentLessons.length,3)>1?'s':''} · 1-click SmartBoard replay` : '1-click instant SmartBoard previews'}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {displayedLessons.map((entry) => {
+                  // Determine if this is a real generated lesson or a sample preset
+                  const isRealLesson = !entry.isKinematicsDemo && !entry.id?.startsWith('preset-') && entry._id;
+                  if (isRealLesson) {
+                    const item = entry;
+                    return (
+                      <button
+                        key={item._id || item.contentHash || item.title}
+                        type="button"
+                        onClick={() => {
+                          const normalized = normalizeLesson(item, null, null, item.totalDuration);
+                          onOpenPresetOrSaved?.(normalized);
+                        }}
+                        className="text-left p-4 rounded-xl bg-[#090d1c]/82 backdrop-blur-xl border border-white/[0.10] hover:bg-[#0d1428]/90 hover:border-cyan-500/40 transition-all group flex flex-col justify-between"
+                      >
+                        <div className="flex items-start justify-between gap-2 mb-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[9px] font-bold tracking-widest uppercase px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 shrink-0">RECENT</span>
+                            <span className="text-[10px] font-semibold text-slate-400 truncate">{item.topic || 'SmartBoard Lesson'}</span>
+                          </div>
+                          <span className="text-[11px] font-mono text-slate-500 shrink-0">
+                            {Math.round(item.totalDuration || item.duration || 30)}s
+                          </span>
+                        </div>
+                        <div className="text-sm font-bold text-white truncate group-hover:text-cyan-200 transition-colors">
+                          {item.title || 'Generated Lesson'}
+                        </div>
+                        <div className="text-xs text-slate-400 mt-2 flex items-center justify-between">
+                          <span>{(item.actions || []).length} steps</span>
+                          <span className="text-cyan-400 font-semibold group-hover:translate-x-0.5 transition-transform">Open →</span>
+                        </div>
+                      </button>
+                    );
+                  }
+                  // Sample preset card
+                  const preset = entry;
+                  return (
+                    <button
+                      key={preset.id || preset._id}
+                      type="button"
+                      onClick={() => {
+                        if (preset.isKinematicsDemo) {
+                          onLaunchDemo?.();
+                        } else if (preset.lesson) {
+                          const normalized = normalizeLesson(preset.lesson, null, null, preset.lesson.totalDuration);
+                          onOpenPresetOrSaved?.(normalized);
+                        }
+                      }}
+                      className="text-left p-4 rounded-xl bg-[#090d1c]/82 backdrop-blur-xl border border-white/[0.10] hover:bg-[#0d1428]/90 hover:border-indigo-500/50 transition-all group flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 mb-0.5">
+                          <span className="text-[9px] font-bold tracking-widest uppercase px-1.5 py-0.5 rounded bg-slate-700/60 text-slate-400 border border-slate-700/80 shrink-0">SAMPLE</span>
+                          <span className="text-[10px] font-semibold text-indigo-400 truncate">{preset.topic}</span>
+                        </div>
+                        <div className="text-sm font-bold text-white truncate group-hover:text-indigo-200 transition-colors">
+                          {preset.title}
+                        </div>
+                        <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          <span>{preset.durationLabel}</span>
+                        </div>
+                      </div>
+                      <div className="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0 group-hover:bg-indigo-600 group-hover:text-white text-indigo-300 transition-colors">
+                        <Play className="w-3.5 h-3.5 ml-0.5" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* 3-COLUMN VALUE STRIP */}
         <div className="mt-16 w-full grid grid-cols-1 md:grid-cols-3 gap-6">
