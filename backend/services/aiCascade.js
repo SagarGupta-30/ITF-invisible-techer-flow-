@@ -37,7 +37,8 @@ Generate a time-synced whiteboard action timeline choreographed strictly across 
 
 PHASE 1 — Understand the Question (Beginning of audio, starting at ~0.5s):
 - Map spoken sentences continuously from 0.5s onward so there is NEVER an 8–10 second silent gap on the board while the teacher is speaking.
-- FULL-WIDTH PHRASE HIGHLIGHTING (STRICT): For handwritten/printed questions, estimate the FULL horizontal span (width: typically 220–420 in [0..1000] space, starting at the first letter of the phrase, NOT the left spiral binding/margin!) for "highlight" and "underline" so markings cover the full phrase (e.g., "length 4 cm & breadth 2 cm" and "Area & Perimeter").
+- NON-STACKING LEFT MARKINGS (STRICT): Emit AT MOST 1 "highlight" (covering the key given value phrase, e.g., "side 2 cm") and AT MOST 1 "underline" (covering the target ask phrase, e.g., "Area & Perimeter") on distinct vertical rows—NEVER stack multiple highlights or underlines on the same coordinates!
+- FULL-WIDTH PHRASE HIGHLIGHTING (STRICT): For handwritten/printed questions, estimate the FULL horizontal span (width: typically 220–420 in [0..1000] space, starting at the first letter of the phrase, NOT the left spiral binding/margin!) for "highlight" and "underline" so markings cover the full phrase.
 - EXACT INK/TEXT PIXEL ALIGNMENT (Printed & Handwritten Images): Look carefully at the actual ink/text pixels in the image (whether printed or handwritten). Place "highlight" directly over the exact vertical band of the key phrase (never in empty margin space above the writing), and emit a natural "underline" directly beneath the given values at the exact second the teacher reads those numbers aloud.
 - STRICT TEXT-ROW ALIGNMENT: Measure the exact vertical y and height (24–32 in [0..1000] image space) of that specific text/handwriting line—NEVER place a highlight or underline on empty whitespace!
 - Use translucent yellow ("rgba(253, 224, 71, 0.42)") for "highlight" and sketchy red pen ("#DC2626") for "underline" on core equations/given values.
@@ -49,7 +50,10 @@ PHASE 2 — Visualize with a Shape-Aware Diagram First (Middle of audio):
 
 PHASE 3 — Complete Multi-Part Derivations & Final Answer:
 - Start writing the first solution step ("write") as soon as the teacher begins solving/calculating (typically around 25%–35% of the audio duration), and space each "write" action across the spoken segments where each step is spoken—NEVER bunch all "write" steps into the final 5 seconds!
-- COMPLETE MULTI-PART SOLUTIONS: When a question asks for TWO quantities (e.g., "Find Area & Perimeter"), write BOTH complete derivations concisely so neither gets cut off:
+- KEYWORD-ANCHORED TIMESTAMPS & STRICT UNIT ACCURACY:
+  - Anchor each "write" step's "start" to the exact Whisper word timestamp where the teacher actually speaks the mathematical expression or value (e.g., "given side is 2", "area equals"), NOT earlier filler/introductory chatter, and keep consecutive steps evenly paced with zero pile-ups at the end!
+  - ALWAYS preserve measurement units from the question and audio (e.g., cm, m, kg, s, cm², cm³) in Given, intermediate steps, and final boxed answers (e.g., "Given: side = 2 cm", "Area = side² = 2² = 4 cm²", "Perimeter = 4 × side = 4 × 2 = 8 cm").
+- COMPLETE MULTI-PART SOLUTIONS: When a question asks for TWO quantities (e.g., "Find Area & Perimeter"), write BOTH complete derivations concisely with units so neither gets cut off:
   1. "Given: L = 4 cm, B = 2 cm"
   2. "Area = L × B = 4 × 2 = 8 cm²"
   3. "Perimeter = 2(L + B) = 2(4 + 2) = 12 cm"
@@ -274,6 +278,21 @@ function normalizeActions(rawActions = [], targetDuration = null, isWhisperAncho
     };
   });
 
+  // Deduplicate / filter out any `highlight` or `underline` whose (x, y) center is within 60 units
+  // of an earlier left-side marking so bars never pile up on top of each other.
+  const keptLeftCenters = [];
+  actions = actions.filter((act) => {
+    if (act.type !== 'highlight' && act.type !== 'underline') return true;
+    const cx = (act.xNorm ?? 0) + ((act.widthNorm ?? 0) / 2);
+    const cy = (act.yNorm ?? 0) + ((act.heightNorm ?? 0) / 2);
+    const tooClose = keptLeftCenters.some(
+      (prev) => Math.hypot(cx - prev.cx, cy - prev.cy) < 60
+    );
+    if (tooClose) return false;
+    keptLeftCenters.push({ cx, cy });
+    return true;
+  });
+
   return actions;
 }
 
@@ -404,12 +423,11 @@ Below is the exact speech transcription with high-precision spoken timestamps ex
 ${whisperData.formattedTranscript}
 
 CRITICAL INSTRUCTIONS:
-1. WORD-LEVEL VOICE-TO-PEN SYNC & BASELINE ALIGNMENT:
-   - Set each "write" step's "start" to the exact word timestamp where the teacher begins saying that equation/value, and set "end" to the exact word timestamp where the teacher finishes saying that line!
-   - Map spoken sentences continuously from 0.5s onward so there is NEVER an 8–10 second dead gap on the board while the teacher is speaking!
-   - For "highlight" and "underline" on the left question image: ONLY mark actual visible words or numbers at the exact word timestamp the teacher speaks them (e.g. highlight "distance between" at x: 130..410 AND underline "points A (1, 2) and (4, 6)" at x: 415..780 on the exact same question text row y, with height: 24–32). NEVER place highlights on blank whitespace!
-   - Start writing the first solution step ("write") as soon as the teacher begins solving/calculating, and space each "write" action continuously across the spoken word timestamps—NEVER bunch all "write" steps into the final 5 seconds!
-2. CLEAN UNICODE MATH & INTERMEDIATE STEPS (NO RAW LATEX):
+1. KEYWORD-ANCHORED VOICE-TO-PEN SYNC & NON-STACKING LEFT MARKINGS:
+   - Anchor each "write" step's "start" to the exact Whisper word timestamp where the teacher actually speaks the mathematical expression or value (e.g., "given side is 2", "area equals"), NOT earlier filler/introductory chatter, and keep consecutive steps evenly paced with zero pile-ups at the end!
+   - Emit AT MOST 1 "highlight" (covering the key given value phrase) and AT MOST 1 "underline" (covering the target ask phrase) on distinct vertical rows—NEVER stack multiple highlights/underlines on the same coordinates!
+2. STRICT UNIT ACCURACY & CLEAN UNICODE MATH (NO RAW LATEX):
+   - ALWAYS preserve measurement units from the question and audio (cm, m, kg, s, cm², cm³) in Given, intermediate steps, and final boxed answers (e.g., "Given: side = 2 cm", "Area = side² = 2² = 4 cm²", "Perimeter = 4 × side = 4 × 2 = 8 cm").
    - NEVER output LaTeX commands (\frac, \times, \sqrt, \text, $)! Always write clean Unicode math symbols (½, ×, √, ², ₁, ₂).
    - Cross-check Whisper's audio transcript against the uploaded question image so phonetic transcription slips (such as "x1, y1" transcribed as "a1, b1") are corrected to the exact symbols in the question (x₁, y₁, x₂, y₂).
    - Include clean intermediate arithmetic (e.g., "Area = ½ × 10 × 20 = 5 × 20" -> "Area = 100") and frame the complete final evaluated answer inside the final green "box".
@@ -509,7 +527,9 @@ Gemini Vision is temporarily unavailable, so you must choreograph the entire Sma
 - MANDATORY COMPLETENESS: Your JSON "actions" array MUST include BOTH Phase 1 ("highlight"/"underline" on the left) AND all Phase 3 ("write" derivation steps and final "box") spanning from 0.5s to ${totalAudioDuration}s. Never stop after Phase 1!
 - HONOR FORMATTING CONSTRAINTS: If the teacher mentions a rounding/unit instruction (e.g. "to 1 decimal place", "in terms of π", "in km/h"), include that exact evaluated value (e.g. "c = √61 ≈ 7.8") in the final boxed step.
 - NEVER invent unrelated formulas or placeholder steps. Every "write" step must reflect the exact math/concepts spoken in the transcript.
-- Place Phase 1 "highlight" / "underline" cues across the full phrase width (width: 220–420, starting on the first letter, NOT the left margin) when the teacher reads the problem statement.
+- Anchor each "write" step's "start" to the exact Whisper word timestamp where the teacher speaks the mathematical expression or value (NOT filler chatter), and keep steps evenly paced with zero pile-ups.
+- ALWAYS preserve measurement units (cm, m, kg, s, cm², cm³) in Given, intermediate steps, and final boxed answers!
+- Emit AT MOST 1 "highlight" and AT MOST 1 "underline" on distinct rows across the full phrase width (width: 220–420)—never stack multiple markings on the same coordinates!
 - Emit a shape-aware "diagram" action ({ "type": "diagram", "shape": "rectangle" | "triangle" | "circle" | "motion", "widthLabel": "...", "heightLabel": "...", "label": "..." }) in the upper right solution area (x: 540, y: 175) when helpful. Never use "motion" for geometry problems!
 - When a question asks for TWO quantities (e.g., Area & Perimeter), include BOTH complete derivations concisely and finish all "write" + "box" steps at least 0.8s before ${totalAudioDuration}s.
 - Frame the final spoken answer with "type": "box" (color: "#16A34A"). ONLY emit a "circle" action in the lower half of the slide (y: 560..860) if the teacher explicitly announces an MCQ option letter (e.g., "Option A/B/C/D"); if it is a subjective / worked-example problem with no MCQ options, DO NOT emit any "circle" action!

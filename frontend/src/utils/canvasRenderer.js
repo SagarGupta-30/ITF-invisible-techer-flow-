@@ -491,25 +491,26 @@ export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = fals
 
 /**
  * Calculates current progress [0, 1] of an annotation based on currentTime
- * True Voice-to-Pen Resonance:
- * - Zero-lag perceptual lead-in (-0.25s)
- * - write: 85% of the teacher's spoken span, clamped between 0.7s and 4.5s
- * - diagram_motion: up to 3.6s
+ * Zero-Delay Constant-Rhythm Pen Pacing:
+ * - write: -0.15s lead-in, steady character-rate speed (~0.058s/char, 0.95s-3.2s), immediate smooth velocity
+ * - diagram/diagram_motion: up to 3.6s
  * - highlight/underline: brisk 0.45s - 0.9s; box/circle: 1.0s - 1.2s
  */
 export function getAnnotationProgress(ann, currentTime) {
   if (!ann) return 0;
   const start = typeof ann.startTime === 'number' ? ann.startTime : (Number(ann.start) || 0);
   const end = typeof ann.endTime === 'number' ? ann.endTime : (Number(ann.end) || (start + 2));
-  const effectiveStart = Math.max(0, start - 0.25);
+  const leadIn = ann.type === 'write' ? 0.15 : 0.25;
+  const effectiveStart = Math.max(0, start - leadIn);
   if (currentTime < effectiveStart) return 0;
 
   const totalSlot = Math.max(0.1, end - effectiveStart);
   let effectiveDuration;
 
   if (ann.type === 'write') {
-    const spokenSpan = Math.max(0.7, (end - effectiveStart) * 0.85);
-    effectiveDuration = Math.min(4.5, spokenSpan);
+    const charCount = (ann.text || '').length;
+    const naturalDuration = Math.min(3.2, Math.max(0.95, charCount * 0.058));
+    effectiveDuration = Math.min(naturalDuration, Math.max(0.85, (end - effectiveStart) * 0.92));
   } else if (ann.type === 'diagram_motion' || ann.type === 'diagram') {
     effectiveDuration = Math.min(totalSlot, 3.6);
   } else if (ann.type === 'highlight' || ann.type === 'underline') {
@@ -522,9 +523,12 @@ export function getAnnotationProgress(ann, currentTime) {
   const elapsed = currentTime - effectiveStart;
   if (elapsed >= effectiveDuration) return 1;
 
-  const t = elapsed / effectiveDuration;
-  // Smooth human pen rhythm (gentle ease-in-out)
-  return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+  const raw = elapsed / effectiveDuration;
+  if (ann.type === 'write') {
+    // Immediate, smooth velocity without lag at t = 0 or mid-line rushing
+    return 1 - Math.pow(1 - raw, 1.25);
+  }
+  return raw < 0.5 ? 2 * raw * raw : -1 + (4 - 2 * raw) * raw;
 }
 
 /**
