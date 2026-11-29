@@ -14,11 +14,12 @@ import {
   SlidersHorizontal,
   X,
   Volume2,
-  AlertCircle
+  AlertCircle,
+  LogOut
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 
-export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
+export default function LandingPage({ user, onLogout, onLaunchDemo, onGenerateWithFiles }) {
   const [slideFile, setSlideFile] = useState(null);
   const [slidePreview, setSlidePreview] = useState(null);
   const [audioFile, setAudioFile] = useState(null);
@@ -412,15 +413,44 @@ export default function LandingPage({ onLaunchDemo, onGenerateWithFiles }) {
             </div>
           </div>
 
-          {/* Quick Demo Pill CTA */}
-          <button
-            onClick={onLaunchDemo}
-            className="group flex items-center gap-2 px-4 py-2 rounded-full bg-slate-800/90 hover:bg-slate-750 border border-slate-700/80 text-sm font-semibold text-slate-200 hover:text-white transition-all shadow-sm hover:shadow-indigo-500/10 hover:border-indigo-500/40"
-          >
-            <Zap className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
-            <span>⚡ Watch Physics Demo</span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
-          </button>
+          {/* Right Navigation Controls */}
+          <div className="flex items-center gap-3">
+            {user && (
+              <div className="hidden sm:flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-700/80">
+                <div className="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-sky-500 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                  {(user.name || 'E').charAt(0).toUpperCase()}
+                </div>
+                <span className="text-xs font-semibold text-slate-200 max-w-[150px] truncate">
+                  Welcome, {user.name}
+                </span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                  {user.provider || 'Email'}
+                </span>
+              </div>
+            )}
+
+            {/* Quick Demo Pill CTA */}
+            <button
+              onClick={onLaunchDemo}
+              className="group flex items-center gap-2 px-4 py-2 rounded-full bg-slate-800/90 hover:bg-slate-750 border border-slate-700/80 text-sm font-semibold text-slate-200 hover:text-white transition-all shadow-sm hover:shadow-indigo-500/10 hover:border-indigo-500/40"
+            >
+              <Zap className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
+              <span className="hidden md:inline">⚡ Watch Physics Demo</span>
+              <span className="md:hidden">Demo</span>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+            </button>
+
+            {onLogout && (
+              <button
+                onClick={onLogout}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-300 hover:text-rose-200 transition-all"
+                title="Logout"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Logout</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 

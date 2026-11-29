@@ -1,4 +1,6 @@
 import React, { useState, useEffect, Component } from 'react';
+import AuthPage from './components/AuthPage';
+import WelcomeTransition from './components/WelcomeTransition';
 import LandingPage from './components/LandingPage';
 import OutputStudio from './components/OutputStudio';
 import { physicsDemoLesson } from './data/physicsDemoData';
@@ -56,12 +58,40 @@ class StudioErrorBoundary extends Component {
 }
 
 export default function App() {
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('itf_current_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [showWelcome, setShowWelcome] = useState(false);
+  const [isNewUser, setIsNewUser] = useState(false);
   const [view, setView] = useState('landing'); // 'landing' | 'studio'
   const [currentLesson, setCurrentLesson] = useState(physicsDemoLesson);
   const [slidePreview, setSlidePreview] = useState(null);
   const [audioFile, setAudioFile] = useState(null);
   const [audioUrl, setAudioUrl] = useState(null);
   const [isDemo, setIsDemo] = useState(true);
+
+  const handleAuthSuccess = (authenticatedUser, isNew = false) => {
+    setUser(authenticatedUser);
+    setIsNewUser(Boolean(isNew));
+    setShowWelcome(true);
+    setView('landing');
+  };
+
+  const handleLogout = () => {
+    try {
+      localStorage.removeItem('itf_current_user');
+    } catch {
+      // ignore storage errors
+    }
+    setUser(null);
+    setShowWelcome(false);
+    setView('landing');
+  };
 
   // Check URL query parameters for instant testing of long 06:46 lesson or direct studio
   useEffect(() => {
@@ -145,8 +175,18 @@ export default function App() {
 
   return (
     <div className="w-full min-h-screen bg-[#0B1120] text-slate-100 font-sans selection:bg-indigo-500 selection:text-white">
-      {view === 'landing' ? (
+      {!user ? (
+        <AuthPage onAuthSuccess={handleAuthSuccess} />
+      ) : showWelcome ? (
+        <WelcomeTransition
+          user={user}
+          isNewUser={isNewUser}
+          onComplete={() => setShowWelcome(false)}
+        />
+      ) : view === 'landing' ? (
         <LandingPage
+          user={user}
+          onLogout={handleLogout}
           onLaunchDemo={handleLaunchDemo}
           onGenerateWithFiles={handleGenerateWithFiles}
         />

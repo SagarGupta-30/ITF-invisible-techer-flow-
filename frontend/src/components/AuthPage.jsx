@@ -1,0 +1,751 @@
+import React, { useState } from 'react';
+import {
+  Sparkles,
+  Mail,
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  Smartphone,
+  ArrowRight,
+  CheckCircle2,
+  ShieldCheck,
+  Zap,
+  Video,
+  Mic,
+  X,
+  AlertCircle
+} from 'lucide-react';
+
+const REGISTERED_USERS_KEY = 'itf_registered_users';
+const CURRENT_USER_KEY = 'itf_current_user';
+
+function readRegisteredUsers() {
+  try {
+    const raw = localStorage.getItem(REGISTERED_USERS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRegisteredUser(user) {
+  const users = readRegisteredUsers();
+  const existingIdx = users.findIndex(
+    (u) =>
+      (user.email && u.email && u.email.toLowerCase() === user.email.toLowerCase()) ||
+      (user.phone && u.phone && u.phone === user.phone)
+  );
+  if (existingIdx >= 0) {
+    users[existingIdx] = { ...users[existingIdx], ...user };
+  } else {
+    users.push(user);
+  }
+  localStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(users));
+}
+
+function persistSession(user) {
+  localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+}
+
+export default function AuthPage({ onAuthSuccess }) {
+  const [authTab, setAuthTab] = useState('signup'); // 'signup' | 'login'
+  const [method, setMethod] = useState('email'); // 'email' | 'mobile'
+  const [error, setError] = useState(null);
+
+  // Email state
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Mobile OTP state
+  const [countryCode, setCountryCode] = useState('+91');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [otpStep, setOtpStep] = useState('enter_phone'); // 'enter_phone' | 'verify_otp'
+  const [generatedOtp, setGeneratedOtp] = useState('');
+  const [otpInput, setOtpInput] = useState('');
+  const [mobileName, setMobileName] = useState('');
+
+  // Google Chooser Modal state
+  const [showGoogleModal, setShowGoogleModal] = useState(false);
+  const [customGoogleMode, setCustomGoogleMode] = useState(false);
+  const [googleName, setGoogleName] = useState('');
+  const [googleEmail, setGoogleEmail] = useState('');
+
+  const registeredGoogleAccounts = readRegisteredUsers().filter((u) => u.provider === 'Google');
+  const defaultGooglePresets = [
+    { name: 'Sagar Gupta', email: 'sagar.gupta@gmail.com' },
+    { name: 'PW Educator', email: 'educator@pw.live' }
+  ];
+  const googleOptions = [
+    ...registeredGoogleAccounts.map((u) => ({ name: u.name, email: u.email })),
+    ...defaultGooglePresets.filter(
+      (p) => !registeredGoogleAccounts.some((u) => u.email?.toLowerCase() === p.email.toLowerCase())
+    )
+  ];
+
+  const completeAuth = (userObj, isNewSignUp) => {
+    saveRegisteredUser(userObj);
+    persistSession(userObj);
+    onAuthSuccess(userObj, isNewSignUp);
+  };
+
+  // 1. Google Sign-In Handler
+  const handleSelectGoogleAccount = (account) => {
+    const cleanName = (account.name || '').trim();
+    const cleanEmail = (account.email || '').trim().toLowerCase();
+    if (!cleanName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Please enter a valid name and Google email address.');
+      return;
+    }
+
+    const existing = readRegisteredUsers().find(
+      (u) => u.email && u.email.toLowerCase() === cleanEmail
+    );
+    const userObj = existing
+      ? { ...existing, name: cleanName, provider: 'Google' }
+      : {
+          id: `usr-google-${Date.now()}`,
+          name: cleanName,
+          email: cleanEmail,
+          phone: '',
+          provider: 'Google',
+          avatar: '',
+          createdAt: new Date().toISOString()
+        };
+
+    setShowGoogleModal(false);
+    setError(null);
+    completeAuth(userObj, !existing);
+  };
+
+  // 2. Mobile OTP Handlers
+  const handleSendOtp = (e) => {
+    e.preventDefault();
+    setError(null);
+    const digits = phoneNumber.replace(/\D/g, '');
+    if (digits.length !== 10) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    setGeneratedOtp(code);
+    setOtpInput('');
+    setOtpStep('verify_otp');
+  };
+
+  const handleVerifyOtp = (e) => {
+    e.preventDefault();
+    setError(null);
+
+    if (otpInput.trim() !== generatedOtp) {
+      setError(`Invalid OTP. Please enter ${generatedOtp} shown in the SMS banner above.`);
+      return;
+    }
+
+    const fullPhone = `${countryCode}${phoneNumber.replace(/\D/g, '')}`;
+    const existing = readRegisteredUsers().find((u) => u.phone === fullPhone);
+
+    if (!existing && authTab === 'signup' && !mobileName.trim()) {
+      setError('Please enter your full name to complete sign up.');
+      return;
+    }
+
+    const resolvedName =
+      mobileName.trim() ||
+      existing?.name ||
+      `Educator ${phoneNumber.slice(-4)}`;
+
+    const userObj = existing
+      ? { ...existing, name: resolvedName, provider: 'Mobile' }
+      : {
+          id: `usr-mobile-${Date.now()}`,
+          name: resolvedName,
+          email: '',
+          phone: fullPhone,
+          provider: 'Mobile',
+          avatar: '',
+          createdAt: new Date().toISOString()
+        };
+
+    completeAuth(userObj, !existing && authTab === 'signup');
+  };
+
+  // 3. Manual Email ID Handler
+  const handleEmailSubmit = (e) => {
+    e.preventDefault();
+    setError(null);
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+
+    const users = readRegisteredUsers();
+    const existing = users.find(
+      (u) => u.email && u.email.toLowerCase() === trimmedEmail
+    );
+
+    if (authTab === 'signup') {
+      if (!fullName.trim()) {
+        setError('Please enter your full name.');
+        return;
+      }
+      if (existing && existing.password) {
+        setError('An account with this email already exists. Please switch to Log In.');
+        return;
+      }
+
+      const userObj = {
+        id: `usr-email-${Date.now()}`,
+        name: fullName.trim(),
+        email: trimmedEmail,
+        password,
+        phone: '',
+        provider: 'Email',
+        avatar: '',
+        createdAt: new Date().toISOString()
+      };
+      completeAuth(userObj, true);
+    } else {
+      if (!existing) {
+        setError('No account found for this email. Please Sign Up first.');
+        return;
+      }
+      if (existing.password && existing.password !== password) {
+        setError('Incorrect password. Please try again.');
+        return;
+      }
+      completeAuth({ ...existing, provider: existing.provider || 'Email' }, false);
+    }
+  };
+
+  // Guest Demo Access
+  const handleGuestAccess = () => {
+    const guestUser = {
+      id: 'usr-guest-reviewer',
+      name: 'Guest Reviewer',
+      email: 'guest@pw-review.in',
+      phone: '',
+      provider: 'Guest',
+      avatar: '',
+      createdAt: new Date().toISOString()
+    };
+    persistSession(guestUser);
+    onAuthSuccess(guestUser, false);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0B1120] text-slate-100 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
+      {/* Ambient background glow */}
+      <div className="absolute -top-40 left-1/4 w-[600px] h-[500px] bg-indigo-600/15 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-40 right-1/4 w-[500px] h-[450px] bg-sky-600/10 rounded-full blur-3xl pointer-events-none" />
+
+      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 bg-[#151E32]/85 backdrop-blur-2xl border border-slate-800/90 rounded-3xl shadow-2xl shadow-black/60 overflow-hidden relative z-10">
+        {/* LEFT SHOWCASE PANEL */}
+        <div className="lg:col-span-5 bg-gradient-to-br from-indigo-950/80 via-[#11192E] to-[#0B1120] p-8 sm:p-10 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800/80">
+          <div>
+            {/* Brand */}
+            <div className="flex items-center gap-3 mb-8">
+              <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 p-0.5 shadow-lg shadow-indigo-500/25 flex items-center justify-center">
+                <div className="w-full h-full bg-[#0B1120] rounded-[10px] flex items-center justify-center">
+                  <svg className="w-5 h-5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 19l7-7 3 3-7 7-3-3z" />
+                    <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
+                    <path d="M2 2l7.586 7.586" />
+                    <circle cx="11" cy="11" r="2" />
+                  </svg>
+                </div>
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-xl tracking-tight text-white">ITF</span>
+                  <span className="text-[10px] font-semibold tracking-wider text-indigo-300 uppercase bg-indigo-500/15 px-2 py-0.5 rounded-full border border-indigo-500/30">
+                    Studio
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400">Invisible Teacher Flow</p>
+              </div>
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs font-semibold mb-4">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI EdTech SmartBoard</span>
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white leading-tight mb-3">
+              Teach on a Live SmartBoard Using Just Your Voice.
+            </h1>
+            <p className="text-sm text-slate-400 leading-relaxed mb-8">
+              Upload any question slide and audio explanation—ITF choreographs synchronized highlights, handwritten math, and export-ready HD lessons in seconds.
+            </p>
+
+            {/* Key Highlights */}
+            <div className="space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                  <Zap className="w-4 h-4 text-indigo-400" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-white">60fps Auto-Synced SmartBoard</h3>
+                  <p className="text-xs text-slate-400">Smooth handwriting strokes & red laser pointer tracking.</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                  <Mic className="w-4 h-4 text-sky-400" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-white">Word-Level Voice Resonance</h3>
+                  <p className="text-xs text-slate-400">Whisper-anchored timestamps keep pen and voice locked.</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                  <Video className="w-4 h-4 text-emerald-400" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-white">1-Click Video Export</h3>
+                  <p className="text-xs text-slate-400">Download full 1080p lesson videos with synced audio.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Guest Access for Reviewers */}
+          <div className="mt-8 pt-6 border-t border-slate-800/80">
+            <button
+              type="button"
+              onClick={handleGuestAccess}
+              className="w-full py-2.5 px-4 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/80 hover:border-indigo-500/40 text-xs font-semibold text-slate-300 hover:text-white transition-all flex items-center justify-center gap-2"
+            >
+              <ShieldCheck className="w-4 h-4 text-amber-400" />
+              <span>Quick Demo Access (Guest)</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* RIGHT AUTH CARD */}
+        <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
+          {/* Sign Up / Log In Toggle */}
+          <div className="flex p-1 rounded-xl bg-slate-900/90 border border-slate-800 mb-6">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthTab('signup');
+                setError(null);
+              }}
+              className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition-all ${
+                authTab === 'signup'
+                  ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Sign Up
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthTab('login');
+                setError(null);
+              }}
+              className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition-all ${
+                authTab === 'login'
+                  ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Log In
+            </button>
+          </div>
+
+          <div className="mb-5">
+            <h2 className="text-xl font-bold text-white">
+              {authTab === 'signup' ? 'Create your Educator Account' : 'Welcome back to ITF'}
+            </h2>
+            <p className="text-xs text-slate-400 mt-1">
+              {authTab === 'signup'
+                ? 'Choose Google, Mobile OTP, or Email to get started.'
+                : 'Sign in with Google, Mobile OTP, or your Email ID.'}
+            </p>
+          </div>
+
+          {/* 1. Continue with Google */}
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setCustomGoogleMode(false);
+              setShowGoogleModal(true);
+            }}
+            className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-semibold text-sm transition-all flex items-center justify-center gap-3 shadow-md mb-5"
+          >
+            {/* Official Google G Icon */}
+            <svg className="w-5 h-5" viewBox="0 0 24 24">
+              <path
+                fill="#4285F4"
+                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+              />
+            </svg>
+            <span>Continue with Google</span>
+          </button>
+
+          {/* Divider */}
+          <div className="relative flex items-center justify-center mb-5">
+            <div className="border-t border-slate-800 w-full" />
+            <span className="bg-[#151E32] px-3 text-[11px] uppercase tracking-wider font-semibold text-slate-500 shrink-0">
+              or continue with
+            </span>
+            <div className="border-t border-slate-800 w-full" />
+          </div>
+
+          {/* Method Switcher: Email ID vs Mobile OTP */}
+          <div className="grid grid-cols-2 gap-2.5 mb-5">
+            <button
+              type="button"
+              onClick={() => {
+                setMethod('email');
+                setError(null);
+              }}
+              className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                method === 'email'
+                  ? 'bg-indigo-500/15 border-indigo-500/60 text-indigo-300'
+                  : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Mail className="w-4 h-4" />
+              <span>Email ID</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMethod('mobile');
+                setError(null);
+              }}
+              className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                method === 'mobile'
+                  ? 'bg-indigo-500/15 border-indigo-500/60 text-indigo-300'
+                  : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Smartphone className="w-4 h-4" />
+              <span>Mobile OTP (+91)</span>
+            </button>
+          </div>
+
+          {/* Error Banner */}
+          {error && (
+            <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* METHOD A: EMAIL FORM */}
+          {method === 'email' && (
+            <form onSubmit={handleEmailSubmit} className="space-y-4">
+              {authTab === 'signup' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Full Name
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="e.g. Alakh Pandey"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Email Address
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 6 characters"
+                    className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+              >
+                <span>{authTab === 'signup' ? 'Create Account' : 'Sign In'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+          )}
+
+          {/* METHOD B: MOBILE OTP FORM */}
+          {method === 'mobile' && (
+            <>
+              {otpStep === 'enter_phone' ? (
+                <form onSubmit={handleSendOtp} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Mobile Number
+                    </label>
+                    <div className="flex gap-2">
+                      <select
+                        value={countryCode}
+                        onChange={(e) => setCountryCode(e.target.value)}
+                        className="px-3 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white font-medium"
+                      >
+                        <option value="+91">+91 (IN)</option>
+                        <option value="+1">+1 (US)</option>
+                        <option value="+44">+44 (UK)</option>
+                        <option value="+971">+971 (UAE)</option>
+                      </select>
+                      <input
+                        type="tel"
+                        maxLength={10}
+                        value={phoneNumber}
+                        onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                        placeholder="10-digit mobile number"
+                        className="flex-1 px-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500 tracking-wide"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+                  >
+                    <span>Send OTP</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleVerifyOtp} className="space-y-4">
+                  {/* Simulated OTP Notification Banner */}
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span className="text-xs text-emerald-200">
+                        SMS sent to <strong className="text-white">{countryCode} {phoneNumber}</strong>
+                      </span>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-mono font-bold text-xs">
+                      OTP: {generatedOtp}
+                    </span>
+                  </div>
+
+                  {authTab === 'signup' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                        Full Name
+                      </label>
+                      <div className="relative">
+                        <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={mobileName}
+                          onChange={(e) => setMobileName(e.target.value)}
+                          placeholder="Enter your name"
+                          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-semibold text-slate-300">
+                        Enter 6-Digit OTP
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOtpStep('enter_phone');
+                          setError(null);
+                        }}
+                        className="text-xs text-indigo-400 hover:text-indigo-300 font-medium"
+                      >
+                        Change Number
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={otpInput}
+                      onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="••••••"
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-center font-mono text-lg tracking-[0.5em] text-white placeholder:text-slate-600"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-semibold text-sm shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2"
+                  >
+                    <span>Verify & Continue</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </form>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* GOOGLE ACCOUNT CHOOSER MODAL */}
+      {showGoogleModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#151E32] border border-slate-700 rounded-2xl shadow-2xl p-6 relative animate-in fade-in zoom-in-95 duration-150">
+            <button
+              type="button"
+              onClick={() => setShowGoogleModal(false)}
+              className="absolute right-4 top-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center shrink-0">
+                <svg className="w-5 h-5" viewBox="0 0 24 24">
+                  <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
+                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
+                  <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
+                  <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
+                </svg>
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">Choose a Google Account</h3>
+                <p className="text-xs text-slate-400">to continue to ITF SmartBoard Studio</p>
+              </div>
+            </div>
+
+            {!customGoogleMode ? (
+              <div className="space-y-2.5">
+                {googleOptions.map((acct) => (
+                  <button
+                    key={acct.email}
+                    type="button"
+                    onClick={() => handleSelectGoogleAccount(acct)}
+                    className="w-full p-3 rounded-xl bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 hover:border-indigo-500/50 flex items-center gap-3 text-left transition-all"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                      {acct.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-white truncate">{acct.name}</div>
+                      <div className="text-xs text-slate-400 truncate">{acct.email}</div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-500" />
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={() => setCustomGoogleMode(true)}
+                  className="w-full p-3 rounded-xl bg-slate-900/40 hover:bg-slate-800/70 border border-dashed border-slate-700 text-xs font-semibold text-indigo-300 flex items-center justify-center gap-2 transition-all"
+                >
+                  <User className="w-4 h-4" />
+                  <span>Use another Google account</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Google Display Name</label>
+                  <input
+                    type="text"
+                    value={googleName}
+                    onChange={(e) => setGoogleName(e.target.value)}
+                    placeholder="Your Full Name"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Gmail Address</label>
+                  <input
+                    type="email"
+                    value={googleEmail}
+                    onChange={(e) => setGoogleEmail(e.target.value)}
+                    placeholder="name@gmail.com"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setCustomGoogleMode(false)}
+                    className="px-4 py-2.5 rounded-xl bg-slate-800 text-xs font-semibold text-slate-300 hover:text-white"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectGoogleAccount({ name: googleName, email: googleEmail })}
+                    className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white"
+                  >
+                    Continue with Google
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
