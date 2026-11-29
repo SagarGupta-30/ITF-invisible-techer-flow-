@@ -129,9 +129,11 @@ export default function LandingPage({
     let active = true;
     const fetchLessons = async () => {
       try {
-        let res = await fetch(`${API_BASE_URL}/api/lessons`);
+        const token = localStorage.getItem('itf_token');
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        let res = await fetch(`${API_BASE_URL}/api/lessons`, { headers });
         if (!res.ok) {
-          res = await fetch(`${API_BASE_URL}/api/projects`);
+          res = await fetch(`${API_BASE_URL}/api/projects`, { headers });
         }
         if (!res.ok || !active) return;
         const backendData = await res.json();
@@ -459,8 +461,10 @@ export default function LandingPage({
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 120000);
         try {
+          const token = localStorage.getItem('itf_token');
           const response = await fetch(`${API_BASE_URL}/api/generate`, {
             method: 'POST',
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
             body: formData,
             signal: controller.signal,
           });

@@ -85,7 +85,9 @@ export default function App() {
 
   const handleLogout = () => {
     try {
+      localStorage.removeItem('itf_token');
       localStorage.removeItem('itf_current_user');
+      localStorage.removeItem('itf_recent_lessons');
     } catch {
       // ignore storage errors
     }
@@ -93,6 +95,28 @@ export default function App() {
     setShowWelcome(false);
     setView('landing');
   };
+
+  // Verify JWT session on reload
+  useEffect(() => {
+    const token = localStorage.getItem('itf_token');
+    if (!token) return;
+    fetch(`${API_BASE_URL}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((data) => {
+        if (data?.user) {
+          setUser(data.user);
+          localStorage.setItem('itf_current_user', JSON.stringify(data.user));
+        }
+      })
+      .catch(() => {
+        localStorage.removeItem('itf_token');
+        localStorage.removeItem('itf_current_user');
+        localStorage.removeItem('itf_recent_lessons');
+        setUser(null);
+      });
+  }, []);
 
   // Check URL query parameters for instant testing of long 06:46 lesson or direct studio
   useEffect(() => {

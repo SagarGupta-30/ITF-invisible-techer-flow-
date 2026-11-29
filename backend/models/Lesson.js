@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 
 const lessonSchema = new mongoose.Schema({
+  userId: {
+    type: String,
+    default: null,
+    index: true
+  },
   contentHash: {
     type: String,
     required: true,

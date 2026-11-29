@@ -96,16 +96,7 @@ export default function AuthPage({ onAuthSuccess }) {
   }, [resendTimer]);
 
   const registeredGoogleAccounts = readRegisteredUsers().filter((u) => u.provider === 'Google');
-  const defaultGooglePresets = [
-    { name: 'Sagar Gupta', email: 'sagar.gupta@gmail.com' },
-    { name: 'PW Educator', email: 'educator@pw.live' }
-  ];
-  const googleOptions = [
-    ...registeredGoogleAccounts.map((u) => ({ name: u.name, email: u.email })),
-    ...defaultGooglePresets.filter(
-      (p) => !registeredGoogleAccounts.some((u) => u.email?.toLowerCase() === p.email.toLowerCase())
-    )
-  ];
+  const googleOptions = registeredGoogleAccounts.map((u) => ({ name: u.name, email: u.email }));
 
   const completeAuth = (userObj, isNewSignUp) => {
     saveRegisteredUser(userObj);
@@ -314,8 +305,8 @@ export default function AuthPage({ onAuthSuccess }) {
     }
   };
 
-  // 3. Manual Email + Password Handler
-  const handleEmailPasswordSubmit = (e) => {
+  // 3. Manual Email + Password Handler (Real MongoDB + JWT Auth)
+  const handleEmailPasswordSubmit = async (e) => {
     e.preventDefault();
     setError(null);
 
@@ -328,43 +319,34 @@ export default function AuthPage({ onAuthSuccess }) {
       setError('Password must be at least 6 characters.');
       return;
     }
+    if (authTab === 'signup' && !fullName.trim()) {
+      setError('Please enter your full name.');
+      return;
+    }
 
-    const users = readRegisteredUsers();
-    const existing = users.find(
-      (u) => u.email && u.email.toLowerCase() === trimmedEmail
-    );
+    try {
+      const endpoint = authTab === 'signup' ? '/api/auth/register' : '/api/auth/login';
+      const payload = authTab === 'signup'
+        ? { name: fullName.trim(), email: trimmedEmail, password }
+        : { email: trimmedEmail, password };
 
-    if (authTab === 'signup') {
-      if (!fullName.trim()) {
-        setError('Please enter your full name.');
-        return;
-      }
-      if (existing && existing.password) {
-        setError('An account with this email already exists. Please switch to Log In.');
+      const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data?.token || !data?.user) {
+        setError(data?.error || 'Authentication failed. Please check your credentials.');
         return;
       }
 
-      const userObj = {
-        id: `usr-email-${Date.now()}`,
-        name: fullName.trim(),
-        email: trimmedEmail,
-        password,
-        phone: '',
-        provider: 'Email',
-        avatar: '',
-        createdAt: new Date().toISOString()
-      };
-      completeAuth(userObj, true);
-    } else {
-      if (!existing) {
-        setError('No account found for this email. Please Sign Up first.');
-        return;
-      }
-      if (existing.password && existing.password !== password) {
-        setError('Incorrect password. Please try again.');
-        return;
-      }
-      completeAuth({ ...existing, provider: existing.provider || 'Email' }, false);
+      localStorage.setItem('itf_token', data.token);
+      persistSession(data.user);
+      onAuthSuccess(data.user, authTab === 'signup');
+    } catch {
+      setError('Unable to reach authentication server. Please try again.');
     }
   };
 

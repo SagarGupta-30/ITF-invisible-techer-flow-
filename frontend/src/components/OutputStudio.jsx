@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { 
-  ArrowLeft, 
-  Download, 
-  Sliders, 
-  Layers, 
-  Check, 
-  AlertCircle, 
-  Loader2, 
+import {
+  ArrowLeft,
+  Download,
+  Sliders,
+  Layers,
+  Check,
+  AlertCircle,
+  Loader2,
   Sparkles,
   Video,
   Activity
@@ -454,10 +454,10 @@ export default function OutputStudio({
 
   return (
     <div className="min-h-screen bg-[#0B1120] text-slate-100 flex flex-col justify-between selection:bg-indigo-500 selection:text-white">
-      
+
       {/* MINIMAL TOP HEADER */}
       <header className="w-full border-b border-slate-800 bg-[#0B1120]/95 backdrop-blur-md px-6 h-16 flex items-center justify-between z-30">
-        
+
         {/* Left: Back button + Live badge + Title */}
         <div className="flex items-center gap-4">
           <button
@@ -470,34 +470,24 @@ export default function OutputStudio({
 
           <div className="h-4 w-[1px] bg-slate-800 hidden sm:block" />
 
-          <div className="flex items-center gap-2.5">
-            <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-bold tracking-wider uppercase">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              LIVE LESSON
-            </span>
-            <h1 className="text-sm sm:text-base font-bold text-white tracking-tight">
-              {lesson?.title || 'SmartBoard Lesson'}
-            </h1>
-            <span className="hidden md:inline-flex text-xs text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">
-              Physics Wallah Pedagogy
-            </span>
-          </div>
+          <h1 className="text-sm sm:text-base font-bold text-white tracking-tight">
+            {lesson?.title || 'SmartBoard Lesson'}
+          </h1>
         </div>
 
         {/* Right: Resolution badge, Edit Steps toggle, Export button */}
         <div className="flex items-center gap-3">
-          
+
           <div className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-xs font-mono text-slate-400">
             1920 × 1080
           </div>
 
           <button
             onClick={() => setIsEditMode(!isEditMode)}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-              isEditMode
-                ? 'bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-600/30'
-                : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300 hover:text-white'
-            }`}
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-all ${isEditMode
+              ? 'bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-600/30'
+              : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300 hover:text-white'
+              }`}
           >
             <Sliders className="w-3.5 h-3.5" />
             <span>{isEditMode ? 'Close Inspector' : 'Edit Steps'}</span>
@@ -506,10 +496,10 @@ export default function OutputStudio({
           <button
             onClick={handleExportVideo}
             disabled={isExporting}
-            className="flex items-center gap-2 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold border border-indigo-500/60 shadow-lg shadow-indigo-600/30 transition-all active:scale-95 disabled:opacity-50"
+            className="flex items-center gap-2 px-4 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-[#050811] text-xs font-bold shadow-[0_0_22px_rgba(34,211,238,0.38)] transition active:scale-95 disabled:opacity-50"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>⬇ Export Video</span>
+            <Download className="w-3.5 h-3.5 text-[#050811]" />
+            <span>Export Video</span>
           </button>
 
         </div>
@@ -569,7 +559,7 @@ export default function OutputStudio({
             <div className="w-14 h-14 rounded-full bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center mx-auto mb-4">
               <Video className="w-7 h-7 text-indigo-400 animate-pulse" />
             </div>
-            
+
             <h3 className="text-lg font-bold text-white mb-1">
               🎬 Recording Synced Video: {exportProgress.formattedCurrent || '00:00'} / {exportProgress.formattedTotal || '00:55'}...
             </h3>
@@ -578,7 +568,7 @@ export default function OutputStudio({
             </p>
 
             <div className="w-full bg-slate-800 h-3 rounded-full overflow-hidden mb-3">
-              <div 
+              <div
                 className="bg-gradient-to-r from-indigo-500 to-sky-400 h-full transition-all duration-150"
                 style={{ width: `${exportProgress.percent || 0}%` }}
               />

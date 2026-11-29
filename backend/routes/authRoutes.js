@@ -1,7 +1,11 @@
 import express from 'express';
 import crypto from 'crypto';
 import nodemailer from 'nodemailer';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import OtpRecord from '../models/OtpRecord.js';
+import User from '../models/User.js';
+import { requireAuth, JWT_SECRET } from '../middleware/authMiddleware.js';
 import { isDbConnected } from '../config/db.js';
 
 const router = express.Router();
@@ -256,6 +260,170 @@ router.post('/verify-otp', async (req, res) => {
       success: false,
       error: 'OTP verification failed. Please try again.'
     });
+  }
+});
+
+function signUserToken(user) {
+  return jwt.sign(
+    { id: String(user._id), email: user.email, name: user.name },
+    JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+}
+
+/**
+ * POST /api/auth/register
+ */
+router.post('/register', async (req, res) => {
+  try {
+    const { name, email, password } = req.body || {};
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ error: 'Name is required.' });
+    }
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return res.status(400).json({ error: 'Valid email address is required.' });
+    }
+    if (!password || String(password).length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    }
+
+    const existing = await User.findOne({ email: cleanEmail });
+    if (existing) {
+      return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
+    }
+
+    const passwordHash = await bcrypt.hash(String(password), 10);
+    const user = await User.create({
+      name: String(name).trim(),
+      email: cleanEmail,
+      passwordHash,
+      provider: 'local'
+    });
+
+    const token = signUserToken(user);
+    return res.status(201).json({
+      token,
+      user: {
+        id: String(user._id),
+        name: user.name,
+        email: user.email,
+        provider: 'local'
+      }
+    });
+  } catch (err) {
+    console.error('[Auth] register error:', err);
+    return res.status(500).json({ error: 'Registration failed. Please try again.' });
+  }
+});
+
+/**
+ * POST /api/auth/login
+ */
+router.post('/login', async (req, res) => {
+  try {
+    const { email, password } = req.body || {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      return res.status(400).json({ error: 'Email and password are required.' });
+    }
+
+    const user = await User.findOne({ email: cleanEmail });
+    if (!user || !user.passwordHash) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
+
+    const isMatch = await bcrypt.compare(String(password), user.passwordHash);
+    if (!isMatch) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
+
+    const token = signUserToken(user);
+    return res.status(200).json({
+      token,
+      user: {
+        id: String(user._id),
+        name: user.name,
+        email: user.email,
+        provider: user.provider
+      }
+    });
+  } catch (err) {
+    console.error('[Auth] login error:', err);
+    return res.status(500).json({ error: 'Login failed. Please try again.' });
+  }
+});
+
+/**
+ * POST /api/auth/google
+ * Verifies real Google Identity Services ID token (credential)
+ */
+router.post('/google', async (req, res) => {
+  try {
+    const { credential } = req.body || {};
+    if (!credential) {
+      return res.status(400).json({ error: 'Google credential token is required.' });
+    }
+
+    const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+    if (!verifyRes.ok) {
+      return res.status(401).json({ error: 'Invalid Google credential token.' });
+    }
+    const payload = await verifyRes.json();
+    if (!payload?.email || payload.email_verified === 'false') {
+      return res.status(401).json({ error: 'Google account email is not verified.' });
+    }
+
+    const cleanEmail = String(payload.email).trim().toLowerCase();
+    let user = await User.findOne({ email: cleanEmail });
+    if (!user) {
+      user = await User.create({
+        name: payload.name || cleanEmail.split('@')[0],
+        email: cleanEmail,
+        googleId: payload.sub || null,
+        provider: 'google'
+      });
+    } else if (!user.googleId && payload.sub) {
+      user.googleId = payload.sub;
+      await user.save();
+    }
+
+    const token = signUserToken(user);
+    return res.status(200).json({
+      token,
+      user: {
+        id: String(user._id),
+        name: user.name,
+        email: user.email,
+        provider: user.provider
+      }
+    });
+  } catch (err) {
+    console.error('[Auth] google error:', err);
+    return res.status(500).json({ error: 'Google authentication failed.' });
+  }
+});
+
+/**
+ * GET /api/auth/me
+ */
+router.get('/me', requireAuth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select('-passwordHash');
+    if (!user) {
+      return res.status(401).json({ error: 'User account not found.' });
+    }
+    return res.status(200).json({
+      user: {
+        id: String(user._id),
+        name: user.name,
+        email: user.email,
+        provider: user.provider
+      }
+    });
+  } catch (err) {
+    console.error('[Auth] me error:', err);
+    return res.status(500).json({ error: 'Failed to verify session.' });
   }
 });
 
