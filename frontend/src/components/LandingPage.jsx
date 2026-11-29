@@ -127,27 +127,57 @@ export default function LandingPage({
 
   useEffect(() => {
     let active = true;
-    fetch(`${API_BASE_URL}/api/projects`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((backendData) => {
-        if (!active || !backendData) return;
-        const backendList = Array.isArray(backendData.projects)
-          ? backendData.projects
-          : Array.isArray(backendData.lessons) ? backendData.lessons : [];
-        if (backendList.length === 0) return;
+    const fetchLessons = async () => {
+      try {
+        let res = await fetch(`${API_BASE_URL}/api/lessons`);
+        if (!res.ok) {
+          res = await fetch(`${API_BASE_URL}/api/projects`);
+        }
+        if (!res.ok || !active) return;
+        const backendData = await res.json();
+        const rawList = Array.isArray(backendData)
+          ? backendData
+          : Array.isArray(backendData?.lessons)
+            ? backendData.lessons
+            : Array.isArray(backendData?.projects)
+              ? backendData.projects
+              : [];
+        if (rawList.length === 0) return;
+
+        const normalizedBackend = rawList.map((item) => ({
+          ...item,
+          _id: item._id || item.id || item.contentHash || `lesson-${item.title || Date.now()}`,
+          id: item.id || item._id,
+          title: item.title || 'Saved SmartBoard Lesson',
+          subject: item.subject || item.topic || 'SmartBoard Lesson',
+          topic: item.topic || item.subject || 'SmartBoard Lesson',
+          duration: item.duration || item.totalDuration || 30,
+          totalDuration: item.totalDuration || item.duration || 30,
+          imageUrl: item.imageUrl || '',
+          imageDataUrl: item.imageDataUrl || '',
+          audioUrl: item.audioUrl || '',
+          actions: Array.isArray(item.actions) ? item.actions : (Array.isArray(item.annotations) ? item.annotations : []),
+          annotations: Array.isArray(item.annotations) ? item.annotations : (Array.isArray(item.actions) ? item.actions : []),
+          isSample: false,
+        }));
+
         setRecentLessons((prev) => {
-          // Merge: local-first, dedupe by _id/contentHash/title, keep newest 10
           const merged = [...prev];
-          backendList.forEach((item) => {
+          normalizedBackend.forEach((item) => {
             const key = item._id || item.contentHash || item.title;
             if (!merged.some((x) => (x._id || x.contentHash || x.title) === key)) {
               merged.push(item);
             }
           });
-          return merged.slice(0, 10);
+          const capped = merged.slice(0, 10);
+          try { localStorage.setItem('itf_recent_lessons', JSON.stringify(capped)); } catch {}
+          return capped;
         });
-      })
-      .catch(() => { /* backend offline — localStorage copy still shows */ });
+      } catch {
+        /* backend offline — localStorage copy still shows */
+      }
+    };
+    fetchLessons();
     return () => { active = false; };
   }, []);
 
