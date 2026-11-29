@@ -920,11 +920,23 @@ export default function AuthPage({ onAuthSuccess }) {
       {/* GOOGLE ACCOUNT CHOOSER MODAL */}
       {showGoogleModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[#151E32] border border-slate-700 rounded-2xl shadow-2xl p-6 relative animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-full max-w-md relative overflow-hidden rounded-2xl border border-white/20 shadow-[0_25px_70px_rgba(0,0,0,0.75)] animate-in fade-in zoom-in-95 duration-150">
+            {/* Animated welcome GIF background */}
+            <img
+              src="/welcome.gif"
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full object-cover object-center opacity-45 pointer-events-none select-none z-0"
+            />
+            {/* Readability scrim over GIF */}
+            <div className="absolute inset-0 bg-gradient-to-b from-[#070c1e]/80 via-[#0a122b]/75 to-[#060a18]/88 backdrop-blur-[2px] pointer-events-none z-0" />
+
+            {/* Modal content */}
+            <div className="relative z-10 p-6">
             <button
               type="button"
               onClick={() => setShowGoogleModal(false)}
-              className="absolute right-4 top-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
+              className="absolute right-4 top-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10"
             >
               <X className="w-4 h-4" />
             </button>
@@ -951,7 +963,7 @@ export default function AuthPage({ onAuthSuccess }) {
                     key={acct.email}
                     type="button"
                     onClick={() => handleSelectGoogleAccount(acct)}
-                    className="w-full p-3 rounded-xl bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 hover:border-indigo-500/50 flex items-center gap-3 text-left transition-all"
+                    className="w-full p-3 rounded-xl bg-[#080e24]/78 hover:bg-[#0d1738]/90 backdrop-blur-md border border-white/15 hover:border-indigo-500/50 flex items-center gap-3 text-left transition-all"
                   >
                     <div className="w-9 h-9 rounded-full bg-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0">
                       {acct.name.charAt(0).toUpperCase()}
@@ -967,7 +979,7 @@ export default function AuthPage({ onAuthSuccess }) {
                 <button
                   type="button"
                   onClick={() => setCustomGoogleMode(true)}
-                  className="w-full p-3 rounded-xl bg-slate-900/40 hover:bg-slate-800/70 border border-dashed border-slate-700 text-xs font-semibold text-indigo-300 flex items-center justify-center gap-2 transition-all"
+                  className="w-full p-3 rounded-xl bg-[#080e24]/60 hover:bg-[#0d1738]/80 backdrop-blur-md border border-dashed border-white/20 text-xs font-semibold text-indigo-300 flex items-center justify-center gap-2 transition-all"
                 >
                   <User className="w-4 h-4" />
                   <span>Use another Google account</span>
@@ -1012,7 +1024,7 @@ export default function AuthPage({ onAuthSuccess }) {
                   </button>
                 </div>
               </div>
-            )}
+            )}</div>{/* end relative z-10 */}
           </div>
         </div>
       )}
