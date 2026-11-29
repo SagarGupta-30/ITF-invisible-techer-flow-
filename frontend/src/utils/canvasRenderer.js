@@ -327,6 +327,57 @@ export function resolveAnnotationCoords(ann, imageRect = null, layoutMap = null,
  * smoothly scales down stepGap (44px -> 32px) and fontSize (26px -> 21px) uniformly across the panel,
  * and tightly wraps the green box around only the final answer line.
  */
+/**
+ * Deterministic LaTeX-to-Unicode Math Cleaner
+ * Ensures raw LaTeX (\frac, \times, \sqrt, etc.) never renders on the canvas.
+ */
+export function cleanMathText(text = '') {
+  if (!text) return '';
+  let s = String(text);
+
+  s = s.replace(/\$\$/g, '').replace(/\$/g, '');
+  s = s.replace(/\\\[|\\\]|\\\(|\\\)/g, '');
+  s = s.replace(/\\(?:text|mathrm|mathbf|mathit)\{([^}]*)\}/g, '$1');
+  s = s.replace(/\\(?:left|right)([\[\]()|.])/g, '$1');
+
+  s = s.replace(/\\frac\s*\{1\}\s*\{2\}/g, '½');
+  s = s.replace(/\\frac\s*\{1\}\s*\{3\}/g, '⅓');
+  s = s.replace(/\\frac\s*\{2\}\s*\{3\}/g, '⅔');
+  s = s.replace(/\\frac\s*\{1\}\s*\{4\}/g, '¼');
+  s = s.replace(/\\frac\s*\{3\}\s*\{4\}/g, '¾');
+  s = s.replace(/\\frac\s*\{([^}]+)\}\s*\{([^}]+)\}/g, '($1/$2)');
+
+  s = s.replace(/\\times/g, '×')
+       .replace(/\\cdot/g, '·')
+       .replace(/\\div/g, '÷')
+       .replace(/\\pm/g, '±')
+       .replace(/\\approx/g, '≈')
+       .replace(/\\neq/g, '≠')
+       .replace(/\\leq/g, '≤')
+       .replace(/\\geq/g, '≥')
+       .replace(/\\implies/g, '⟹')
+       .replace(/\\rightarrow|\\to/g, '→');
+
+  s = s.replace(/\\sqrt\s*\{(\d+)\}/g, '√$1');
+  s = s.replace(/\\sqrt\s*\{([^}]+)\}/g, '√($1)');
+  s = s.replace(/\\pi/g, 'π')
+       .replace(/\\theta/g, 'θ')
+       .replace(/\\alpha/g, 'α')
+       .replace(/\\beta/g, 'β')
+       .replace(/\\Delta/g, 'Δ')
+       .replace(/\^\{\\circ\}|\\degree/g, '°');
+
+  s = s.replace(/\^\{?2\}?/g, '²')
+       .replace(/\^\{?3\}?/g, '³')
+       .replace(/_\{?0\}?/g, '₀')
+       .replace(/_\{?1\}?/g, '₁')
+       .replace(/_\{?2\}?/g, '₂')
+       .replace(/_\{?3\}?/g, '₃');
+
+  s = s.replace(/\\/g, '');
+  return s.replace(/\s{2,}/g, ' ').trim();
+}
+
 export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = false) {
   const layoutMap = {};
   if (!Array.isArray(annotations) || annotations.length === 0 || isDefaultDemo) {
@@ -393,7 +444,7 @@ export function computeDynamicLayout(ctx, annotations = [], isDefaultDemo = fals
     if (ann.type === 'write') {
       const nominalX = ann.x || 1040;
       const maxWidth = Math.max(300, 1840 - nominalX);
-      const text = String(ann.text ?? ann.title ?? '');
+      const text = cleanMathText(String(ann.text ?? ann.title ?? ''));
       const { lines } = wrapAndMeasureText(ctx, text, maxWidth, fontSize);
 
       layoutMap[ann.id] = {
@@ -513,29 +564,42 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
     }
 
     case 'underline': {
-      // Sketchy red pen line hugging the bottom baseline of the target text box
+      // Natural hand-drawn teacher pen underline using smooth quadratic curve segments
       const currentWidth = resolved.width * progress;
-      const baselineY = resolved.y + (resolved.height ? resolved.height * 0.88 : 0);
-      ctx.strokeStyle = ann.color || '#EF4444';
+      const baselineY = resolved.y + (resolved.height ? resolved.height * 0.85 : 6);
+      ctx.strokeStyle = ann.color || '#DC2626';
       ctx.lineWidth = ann.lineWidth || 3.5;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      ctx.beginPath();
-      const segments = Math.max(2, Math.floor(currentWidth / 15));
-      for (let i = 0; i <= segments; i++) {
-        const segX = resolved.x + (currentWidth * (i / segments));
-        const wave = Math.sin(i * 0.9) * 1.2;
-        const segY = baselineY + wave;
-        if (i === 0) ctx.moveTo(segX, segY);
-        else ctx.lineTo(segX, segY);
-      }
-      ctx.stroke();
+      if (currentWidth > 2) {
+        ctx.beginPath();
+        const stepPx = 18;
+        const segments = Math.max(2, Math.floor(currentWidth / stepPx));
+        let prevX = resolved.x;
+        let prevY = baselineY;
+        ctx.moveTo(prevX, prevY);
 
-      penTip = {
-        x: resolved.x + currentWidth,
-        y: baselineY
-      };
+        for (let i = 1; i <= segments; i++) {
+          const t = i / segments;
+          const nextX = resolved.x + currentWidth * t;
+          // Subtle organic hand-drawn micro-variation (±2px)
+          const wave = Math.sin(i * 1.45) * 1.8 + Math.cos(i * 0.7) * 0.6;
+          const nextY = baselineY + wave;
+          const midX = (prevX + nextX) / 2;
+          const midY = (prevY + nextY) / 2 + (i % 2 === 0 ? 0.8 : -0.8);
+          ctx.quadraticCurveTo(prevX, prevY, midX, midY);
+          prevX = nextX;
+          prevY = nextY;
+        }
+        ctx.lineTo(prevX, prevY);
+        ctx.stroke();
+
+        penTip = {
+          x: prevX,
+          y: prevY
+        };
+      }
       break;
     }
 
@@ -755,7 +819,7 @@ export function renderAnnotation(ctx, ann, currentTime, isSelected = false, imag
       const annX = resolved.x;
       const annY = resolved.y;
       const maxWidth = Math.max(300, 1840 - annX);
-      const textToDraw = String(ann.text ?? ann.title ?? '');
+      const textToDraw = cleanMathText(String(ann.text ?? ann.title ?? ''));
 
       const layout = layoutMap && layoutMap[ann.id];
       const effFontSize = layout?.fontSize || ann.fontSize || 26;

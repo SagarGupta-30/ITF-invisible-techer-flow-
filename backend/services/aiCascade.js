@@ -37,9 +37,9 @@ Generate a time-synced whiteboard action timeline choreographed strictly across 
 
 PHASE 1 — Understand the Question (Beginning of audio, starting at ~0.5s):
 - Map spoken sentences continuously from 0.5s onward so there is NEVER an 8–10 second silent gap on the board while the teacher is speaking.
-- "highlight" & "underline" RULE: ONLY highlight or underline actual visible printed text/numbers in the question image at the EXACT timestamp the teacher speaks those specific words (e.g., highlight "distance between" around x: 130..410 AND underline "points A (1, 2) and (4, 6)" around x: 415..780 on the exact same question text row y!).
-- STRICT TEXT-ROW ALIGNMENT: Measure the exact vertical y and height (24–32 in [0..1000] image space) of that specific printed text line—NEVER place a highlight or underline on empty whitespace between lines or below the question!
-- Use translucent yellow ("rgba(253, 224, 71, 0.42)") for "highlight" and sketchy red pen ("#EF4444") for "underline" on core equations/coordinates.
+- EXACT INK/TEXT PIXEL ALIGNMENT (Printed & Handwritten Images): Look carefully at the actual ink/text pixels in the image (whether printed or handwritten). Place "highlight" directly over the exact vertical band of the key phrase (never in empty margin space above the writing), and emit a natural "underline" directly beneath the given values (e.g., "base = 10 & height = 20") at the exact second the teacher reads those numbers aloud.
+- STRICT TEXT-ROW ALIGNMENT: Measure the exact vertical y and height (24–32 in [0..1000] image space) of that specific text/handwriting line—NEVER place a highlight or underline on empty whitespace!
+- Use translucent yellow ("rgba(253, 224, 71, 0.42)") for "highlight" and sketchy red pen ("#DC2626") for "underline" on core equations/given values.
 
 PHASE 2 — Visualize with a Diagram First (Middle of audio):
 - BEFORE writing any algebraic calculus, when the teacher describes the physical scenario:
@@ -48,11 +48,11 @@ PHASE 2 — Visualize with a Diagram First (Middle of audio):
 
 PHASE 3 — Student-Friendly, Voice-Matched Derivation & Final Answer:
 - Start writing the first solution step ("write") as soon as the teacher begins solving/calculating (typically around 25%–35% of the audio duration), and space each "write" action across the spoken segments where each step is spoken—NEVER bunch all "write" steps into the final 5 seconds!
-- Format right-panel "write" steps cleanly using standard textbook/teacher notation matching the teacher's voice:
-  1. Write the given values clearly (e.g., "Given: (x₁, y₁) = (1, 2), (x₂, y₂) = (4, 6)").
-  2. Write the standard formula clearly (e.g., "d = √[(x₂ - x₁)² + (y₂ - y₁)²]").
-  3. Show clean step-by-step substitution (e.g., "d = √[(4 - 1)² + (6 - 2)²] = √(3² + 4²)").
-  4. Always include the COMPLETE final evaluated answer (e.g., "d = √25 = 5 units" or "c = √61 ≈ 7.8") as the final "write" step and frame it with "type": "box" (color: "#16A34A") — NEVER cut off before the final evaluated value!
+- Format right-panel "write" steps cleanly using standard textbook/teacher Unicode notation matching the teacher's voice (NEVER output raw LaTeX like \frac, \times, \sqrt — always use ½, ×, √, ², ₁, ₂):
+  1. Write the given values clearly (e.g., "Given: b = 10, h = 20").
+  2. Write the standard formula clearly (e.g., "Area = ½ × b × h").
+  3. Show clean intermediate arithmetic so students can follow effortlessly (e.g., "Area = ½ × 10 × 20 = 5 × 20").
+  4. Always include the COMPLETE final evaluated answer (e.g., "Area = 100" or "c = √61 ≈ 7.8") as the final "write" step and frame it with "type": "box" (color: "#16A34A") — NEVER cut off before the final evaluated value!
   5. HONOR QUESTION FORMATTING CONSTRAINTS: Read any formatting instructions printed on the slide (e.g., "Give your answer to 1 decimal place", "in terms of π", "in km/h") and ensure the final boxed answer strictly matches that format!
 - Emit each derivation step ("type": "write", color: "#1E3A8A", fontSize: 26) synced to the exact seconds the teacher speaks the math.
 - Increment "y" by 65-75 units per line so steps never overlap!
@@ -111,6 +111,57 @@ Return ONLY valid JSON matching this schema:
 `;
 
 /**
+ * Deterministic LaTeX-to-Unicode Math Cleaner
+ * Ensures raw LaTeX (\frac, \times, \sqrt, etc.) never appears on the SmartBoard.
+ */
+export function cleanMathText(text = '') {
+  if (!text) return '';
+  let s = String(text);
+
+  s = s.replace(/\$\$/g, '').replace(/\$/g, '');
+  s = s.replace(/\\\[|\\\]|\\\(|\\\)/g, '');
+  s = s.replace(/\\(?:text|mathrm|mathbf|mathit)\{([^}]*)\}/g, '$1');
+  s = s.replace(/\\(?:left|right)([\[\]()|.])/g, '$1');
+
+  s = s.replace(/\\frac\s*\{1\}\s*\{2\}/g, '½');
+  s = s.replace(/\\frac\s*\{1\}\s*\{3\}/g, '⅓');
+  s = s.replace(/\\frac\s*\{2\}\s*\{3\}/g, '⅔');
+  s = s.replace(/\\frac\s*\{1\}\s*\{4\}/g, '¼');
+  s = s.replace(/\\frac\s*\{3\}\s*\{4\}/g, '¾');
+  s = s.replace(/\\frac\s*\{([^}]+)\}\s*\{([^}]+)\}/g, '($1/$2)');
+
+  s = s.replace(/\\times/g, '×')
+       .replace(/\\cdot/g, '·')
+       .replace(/\\div/g, '÷')
+       .replace(/\\pm/g, '±')
+       .replace(/\\approx/g, '≈')
+       .replace(/\\neq/g, '≠')
+       .replace(/\\leq/g, '≤')
+       .replace(/\\geq/g, '≥')
+       .replace(/\\implies/g, '⟹')
+       .replace(/\\rightarrow|\\to/g, '→');
+
+  s = s.replace(/\\sqrt\s*\{(\d+)\}/g, '√$1');
+  s = s.replace(/\\sqrt\s*\{([^}]+)\}/g, '√($1)');
+  s = s.replace(/\\pi/g, 'π')
+       .replace(/\\theta/g, 'θ')
+       .replace(/\\alpha/g, 'α')
+       .replace(/\\beta/g, 'β')
+       .replace(/\\Delta/g, 'Δ')
+       .replace(/\^\{\\circ\}|\\degree/g, '°');
+
+  s = s.replace(/\^\{?2\}?/g, '²')
+       .replace(/\^\{?3\}?/g, '³')
+       .replace(/_\{?0\}?/g, '₀')
+       .replace(/_\{?1\}?/g, '₁')
+       .replace(/_\{?2\}?/g, '₂')
+       .replace(/_\{?3\}?/g, '₃');
+
+  s = s.replace(/\\/g, '');
+  return s.replace(/\s{2,}/g, ' ').trim();
+}
+
+/**
  * Normalizes action objects so both normalized [0-1000] and canvas native [1920x1080]
  * properties are available for the player and editor.
  * If actions are bunched into the first fraction of a long audio without Whisper, proportionally spreads them.
@@ -135,6 +186,11 @@ function normalizeActions(rawActions = [], targetDuration = null, isWhisperAncho
 
     return {
       ...act,
+      title: act.title ? cleanMathText(act.title) : act.title,
+      text: act.text !== undefined ? cleanMathText(act.text) : act.text,
+      startLabel: act.startLabel ? cleanMathText(act.startLabel) : act.startLabel,
+      endLabel: act.endLabel ? cleanMathText(act.endLabel) : act.endLabel,
+      motionLabel: act.motionLabel ? cleanMathText(act.motionLabel) : act.motionLabel,
       id: act.id || `step-${index + 1}`,
       phase: act.phase || (startTime < 14 ? 1 : startTime < 22 ? 2 : 3),
       startTime,
@@ -342,10 +398,10 @@ CRITICAL INSTRUCTIONS:
    - Map spoken sentences continuously from 0.5s onward so there is NEVER an 8–10 second dead gap on the board while the teacher is speaking!
    - For "highlight" and "underline" on the left question image: ONLY mark actual visible words or numbers at the exact word timestamp the teacher speaks them (e.g. highlight "distance between" at x: 130..410 AND underline "points A (1, 2) and (4, 6)" at x: 415..780 on the exact same question text row y, with height: 24–32). NEVER place highlights on blank whitespace!
    - Start writing the first solution step ("write") as soon as the teacher begins solving/calculating, and space each "write" action continuously across the spoken word timestamps—NEVER bunch all "write" steps into the final 5 seconds!
-2. CLEAN TEXTBOOK VARIABLES & UNICODE MATH (MANDATORY):
+2. CLEAN UNICODE MATH & INTERMEDIATE STEPS (NO RAW LATEX):
+   - NEVER output LaTeX commands (\frac, \times, \sqrt, \text, $)! Always write clean Unicode math symbols (½, ×, √, ², ₁, ₂).
    - Cross-check Whisper's audio transcript against the uploaded question image so phonetic transcription slips (such as "x1, y1" transcribed as "a1, b1") are corrected to the exact symbols in the question (x₁, y₁, x₂, y₂).
-   - ALWAYS render Unicode superscripts (² instead of ^2, ³ instead of ^3) and subscripts (₁, ₂).
-   - Format "write" steps cleanly in standard textbook notation: (1) Given values, (2) Standard formula, (3) Step-by-step substitution, (4) Complete final evaluated answer (e.g. "d = √25 = 5 units" or "c = √61 ≈ 7.8") framed inside the final green "box" — never cut off before the final number and units!
+   - Include clean intermediate arithmetic (e.g., "Area = ½ × 10 × 20 = 5 × 20" -> "Area = 100") and frame the complete final evaluated answer inside the final green "box".
    - HONOR QUESTION FORMATTING INSTRUCTIONS: Read any formatting constraints printed on the question slide (e.g., "Give your answer to 1 decimal place", "in terms of π", "in km/h") and include that exact evaluated value in the final boxed step.
 3. CONDITIONAL MCQ OPTION CIRCLING (STRICT):
    - Inspect the uploaded question image first: ONLY emit a "circle" action if explicit multiple-choice options ((A)/(B)/(C)/(D) or a)/b)/c)/d) or 1)/2)/3)/4)) are visibly printed in the image!
@@ -436,7 +492,8 @@ ${PEDAGOGY_SYSTEM_PROMPT}
 IMPORTANT — TRANSCRIPT-DRIVEN MODE (NO VISION INPUT):
 Gemini Vision is temporarily unavailable, so you must choreograph the entire SmartBoard lesson strictly from the teacher's spoken Whisper transcript below.
 - Extract the ACTUAL subject, topic, equations, numbers, intermediate steps, and final option letter/answer spoken by the teacher.
-- Correct any phonetic Whisper slips (e.g., "a1, b1" -> "x₁, y₁") to standard textbook variables (x₁, y₁, x₂, y₂) and ALWAYS use Unicode superscripts (² instead of ^2).
+- Correct any phonetic Whisper slips (e.g., "a1, b1" -> "x₁, y₁") to standard textbook variables (x₁, y₁, x₂, y₂) and NEVER output LaTeX commands (\frac, \times, \sqrt) — always use clean Unicode symbols (½, ×, √, ², ₁, ₂).
+- Include clean intermediate arithmetic (e.g., "Area = ½ × 10 × 20 = 5 × 20" -> "Area = 100") with each "write" step's [start, end] tightly locked to the exact Whisper word timestamps.
 - Map spoken sentences continuously from 0.5s onward so there are no long dead gaps on the board.
 - MANDATORY COMPLETENESS: Your JSON "actions" array MUST include BOTH Phase 1 ("highlight"/"underline" on the left) AND all Phase 3 ("write" derivation steps and final "box") spanning from 0.5s to ${totalAudioDuration}s. Never stop after Phase 1!
 - HONOR FORMATTING CONSTRAINTS: If the teacher mentions a rounding/unit instruction (e.g. "to 1 decimal place", "in terms of π", "in km/h"), include that exact evaluated value (e.g. "c = √61 ≈ 7.8") in the final boxed step.

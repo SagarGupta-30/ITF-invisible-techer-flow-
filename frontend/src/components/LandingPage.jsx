@@ -679,9 +679,9 @@ export default function LandingPage({ user, onLogout, onLaunchDemo, onGenerateWi
               <div className="inline-flex items-center gap-2 mb-3">
                 <div className="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
                 <span className="text-sm font-semibold text-indigo-300">
-                  {generationStep === 1 && 'Reading slide layout & formulas...'}
-                  {generationStep === 2 && 'Syncing voice timestamps & teacher intent...'}
-                  {generationStep === 3 && 'Choreographing 60fps pen strokes & laser pointer...'}
+                  {generationStep === 1 && "1/3 Listening to teacher's voice timestamps..."}
+                  {generationStep === 2 && '2/3 Reading question layout & handwriting...'}
+                  {generationStep === 3 && '3/3 Syncing SmartBoard pen strokes...'}
                 </span>
               </div>
               <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
