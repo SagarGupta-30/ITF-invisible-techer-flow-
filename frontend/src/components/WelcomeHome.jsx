@@ -22,6 +22,7 @@ export default function WelcomeHome({
 
   const [activeCardIndex, setActiveCardIndex] = useState(0);
   const [isDeckHovered, setIsDeckHovered] = useState(false);
+  const [showDemoModal, setShowDemoModal] = useState(false);
 
   useEffect(() => {
     if (isDeckHovered) return;
@@ -30,6 +31,13 @@ export default function WelcomeHome({
     }, 3400);
     return () => clearInterval(timer);
   }, [isDeckHovered]);
+
+  // Esc key closes demo modal
+  useEffect(() => {
+    const handleKey = (e) => { if (e.key === 'Escape') setShowDemoModal(false); };
+    if (showDemoModal) window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [showDemoModal]);
 
   const getSlotClasses = (cardIndex, activeBorderClass) => {
     const slot = (cardIndex - activeCardIndex + 3) % 3;
@@ -111,7 +119,7 @@ export default function WelcomeHome({
 
               <button
                 type="button"
-                onClick={onTryDemo}
+                onClick={() => setShowDemoModal(true)}
                 className="px-6 py-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-slate-100 font-semibold transition inline-flex items-center gap-2"
               >
                 <Play className="w-3.5 h-3.5 fill-current text-cyan-400" />
@@ -318,6 +326,66 @@ export default function WelcomeHome({
       <div className="relative z-10">
         <StudioFooter />
       </div>
+
+      {/* CINEMA DEMO MODAL */}
+      {showDemoModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowDemoModal(false); }}
+        >
+          <div className="w-full max-w-4xl flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-200">
+
+            {/* Modal Header */}
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] font-bold tracking-[0.14em] uppercase px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
+                  LIVE SMARTBOARD SAMPLE
+                </span>
+                <h2 className="text-sm sm:text-base font-semibold text-white leading-snug">
+                  Kinematics · Displacement &amp; Zero Velocity{' '}
+                  <span className="text-cyan-300 font-mono">(s = 6t² − t³)</span>
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDemoModal(false)}
+                className="shrink-0 px-3 py-1.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 text-slate-300 hover:text-white text-sm font-semibold transition-colors flex items-center gap-1.5"
+              >
+                <span className="text-xs">✕</span> Close
+              </button>
+            </div>
+
+            {/* Video Player */}
+            <div className="rounded-2xl overflow-hidden border border-white/15 bg-black shadow-[0_25px_70px_rgba(0,0,0,0.85)]">
+              <video
+                controls
+                autoPlay
+                playsInline
+                className="w-full max-h-[72vh] object-contain bg-white"
+              >
+                <source src="/instant-demo.webm" type="video/webm" />
+                <source src="/instant-demo.mp4" type="video/mp4" />
+                Your browser does not support HTML5 video.
+              </video>
+            </div>
+
+            {/* Footer Bar */}
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-1">
+              <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
+                Generated automatically from a static question photo + teacher voice note
+              </p>
+              <button
+                type="button"
+                onClick={() => { setShowDemoModal(false); onOpenDashboard?.(); }}
+                className="shrink-0 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-[#050811] font-bold text-sm shadow-[0_0_20px_rgba(34,211,238,0.35)] hover:shadow-[0_0_28px_rgba(34,211,238,0.5)] transition-all"
+              >
+                Create Your Own Lesson →
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
     </div>
   );
 }
