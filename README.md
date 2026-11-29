@@ -10,6 +10,11 @@
 [![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 [![Gemini 2.5 Flash](https://img.shields.io/badge/AI-Gemini%202.5%20Flash-4285F4?logo=google&logoColor=white)](https://deepmind.google/technologies/gemini/)
 
+**Live Links:**
+- **Live Frontend (Vercel):** https://itf-studio.vercel.app/
+- **Backend API (Render):** https://itf-backend.onrender.com
+- **GitHub Repository:** https://github.com/SagarGupta-30/ITF-invisible-techer-flow-
+
 ---
 
 ## 💡 Executive Summary & Problem Statement
@@ -131,7 +136,8 @@ ITF is pre-configured for zero-cost deployment using **Render** (Backend) and **
    ```env
    NODE_ENV=production
    PORT=5000
-   FRONTEND_URL=https://your-itf-frontend.vercel.app,http://localhost:3000
+   FRONTEND_URL=https://itf-studio.vercel.app,http://localhost:3000
+   JWT_SECRET=your_strong_jwt_secret_here
    MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/itf?retryWrites=true&w=majority
    GEMINI_API_KEY=your_gemini_api_key_here
    GROQ_API_KEY=your_groq_api_key_here
@@ -164,8 +170,8 @@ ITF is pre-configured for zero-cost deployment using **Render** (Backend) and **
 
 ```bash
 # 1. Clone repository
-git clone https://github.com/your-username/ITF.git
-cd ITF
+git clone https://github.com/SagarGupta-30/ITF-invisible-techer-flow-.git
+cd ITF-invisible-techer-flow-
 
 # 2. Install root and sub-package dependencies
 npm run install:all
@@ -223,20 +229,31 @@ npm run dev
 
 ---
 
+## 🎨 Frontend Studio Experience & UI Highlights
+
+The frontend (`frontend/src/`) guides educators through a 4-stage workflow, with centralized API routing in `frontend/src/config.js` (`API_BASE_URL` resolving `http://localhost:5000` locally and `https://itf-backend.onrender.com` in production):
+
+1. **Educator Authentication (`AuthPage.jsx`):** Clean **Email (Gmail) + Password** Sign Up (`Full Name`, `Email`, `Password`) and Log In backed by JWT.
+2. **Studio Homepage (`WelcomeHome.jsx`):** Wide-range orbital STEM subject preview cards (Mathematics, Physics, Biology) and a **Cinema Demo Modal** playing the bundled 43.5s Kinematics lesson (`/instant-demo.webm` / `/instant-demo.mp4`).
+3. **Work Dashboard (`LandingPage.jsx`):** Dual upload workspace for question slide images and teacher audio, paired with a dynamic 3-slot **Recent Generated Lessons** strip synced with `GET /api/lessons` and `localStorage` (`itf_recent_lessons`).
+4. **SmartBoard Studio (`OutputStudio.jsx`):** 60fps synchronized whiteboard player with an interactive Edit Drawer and silent background video export.
+
+---
+
 ## 🎥 Video Export & Audio Synchronization
 
 The SmartBoard output player features real-time canvas capture synchronized with Web Audio:
+- **Silent Background Recording:** Clicking **Export Video** immediately pauses interactive playback and routes Web Audio exclusively through `MediaStreamAudioDestinationNode` so the synced lesson renders and downloads silently in the background without emitting audio through speakers.
 - **60fps HTML5 Canvas Recording:** Driven by `canvas.captureStream(60)`.
-- **Web Audio Context Mixing:** Mixes `<audio>` stream into a `MediaStreamAudioDestinationNode`.
 - **Progress Feedback:** Displays live progress (`"Recording Synced Lesson... 00:14 / 00:55"`).
 - **Direct Download:** Automatically packages and downloads the synced lesson video as `.webm` / `.mp4`.
 
 ---
 
 ## 🔐 Authentication & Per-User Data Isolation
-- **Email/Mobile + Password Auth:** Users register with `name`, `email`, normalized `mobile` (E.164 format, defaulting 10-digit Indian numbers to `+91XXXXXXXXXX`), and `password` (`bcryptjs` hashed), receiving a signed JWT (`JWT_SECRET` required in production).
-- **Login:** Supports signing in with either `email` or `mobile` (`identifier`) + `password`.
-- **Per-User Lesson Scoping:** Lesson endpoints (`/api/lessons`, `/api/projects`, `/api/generate`) are protected by `requireAuth` and scoped strictly to `userId`, with client-side session and cached lesson cleanup on logout or `401`.
+- **Email (Gmail) + Password Auth:** Users register (`POST /api/auth/register`) with `name`, normalized `email`, and `password` (`bcryptjs` hashed), receiving a signed JWT (`JWT_SECRET` required in production) and sequential `userNumber`.
+- **Login & Session Verification:** `POST /api/auth/login` authenticates by normalized `email` + `password`; `GET /api/auth/me` verifies active JWT sessions. (`POST /api/auth/google` is disabled and returns `403`).
+- **Per-User Lesson Scoping:** Lesson endpoints (`/api/lessons`, `/api/projects`, `/api/generate`) are protected by `requireAuth` and scoped strictly to `userId`, with client-side session (`itf_token`, `itf_current_user`) and lesson cache (`itf_recent_lessons*`) cleanup on logout or `401`.
 
 ---
 
