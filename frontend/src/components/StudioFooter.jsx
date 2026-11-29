@@ -1,0 +1,70 @@
+import React, { useState } from 'react';
+import { X } from 'lucide-react';
+
+const FOOTER_INFO = {
+  about: {
+    title: 'About ITF Studio',
+    body: 'ITF (Invisible Teacher Flow) transforms static question slides and teacher voice notes into 60fps synchronized SmartBoard video lessons with word-level Whisper resonance and 1-click 1080p export.'
+  },
+  privacy: {
+    title: 'Privacy Policies',
+    body: 'Your uploaded question images, voice recordings, and generated lessons are processed securely for your studio session. We never sell educator data or share private classroom content with third parties.'
+  },
+  contact: {
+    title: 'Contact Us',
+    body: 'Need support, institutional licensing, or custom STEM templates? Reach our team at support@itfstudio.ai.'
+  }
+};
+
+export default function StudioFooter() {
+  const [activeInfo, setActiveInfo] = useState(null);
+
+  return (
+    <>
+      <footer className="border-t border-white/10 mt-16 py-6 px-6">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+          <div className="flex items-center gap-6">
+            <button
+              type="button"
+              onClick={() => setActiveInfo('about')}
+              className="hover:text-white transition-colors"
+            >
+              About ITF
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveInfo('privacy')}
+              className="hover:text-white transition-colors"
+            >
+              Privacy Policies
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveInfo('contact')}
+              className="hover:text-white transition-colors"
+            >
+              Contact Us
+            </button>
+          </div>
+          <div>© 2026 ITF Studio Inc. All rights reserved.</div>
+        </div>
+      </footer>
+
+      {activeInfo && FOOTER_INFO[activeInfo] && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#0d1328] border border-white/15 p-6 shadow-2xl relative animate-in fade-in zoom-in-95 duration-150">
+            <button
+              type="button"
+              onClick={() => setActiveInfo(null)}
+              className="absolute right-4 top-4 text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <h3 className="text-base font-bold text-white mb-2">{FOOTER_INFO[activeInfo].title}</h3>
+            <p className="text-sm text-slate-300 leading-relaxed">{FOOTER_INFO[activeInfo].body}</p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

@@ -22,6 +22,8 @@ import {
   BookOpen
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
+import StudioHeader from './StudioHeader';
+import StudioFooter from './StudioFooter';
 
 const SAMPLE_PRESETS = [
   {
@@ -503,93 +505,14 @@ export default function LandingPage({
       <div className="absolute -top-32 right-10 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none -z-10" />
       <div className="absolute top-80 -left-20 w-80 h-80 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none -z-10" />
 
-      {/* TOP NAVBAR */}
-      <header className="w-full border-b border-slate-800/80 bg-[#0B1120]/80 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 h-18 flex items-center justify-between">
-          {/* Logo */}
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 p-0.5 shadow-lg shadow-indigo-500/20 flex items-center justify-center">
-              <div className="w-full h-full bg-[#0B1120] rounded-[10px] flex items-center justify-center">
-                <svg className="w-5 h-5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 19l7-7 3 3-7 7-3-3z"/>
-                  <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>
-                  <path d="M2 2l7.586 7.586"/>
-                  <circle cx="11" cy="11" r="2"/>
-                </svg>
-              </div>
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-xl tracking-tight text-white">ITF</span>
-                <span className="text-[11px] font-semibold tracking-wider text-indigo-400 uppercase bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">
-                  Invisible Teacher Flow
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 font-medium">AI SmartBoard Video Synthesis</p>
-            </div>
-          </div>
-
-          {/* Navigation Pills */}
-          <nav className="hidden md:flex items-center gap-1.5 p-1 rounded-full bg-slate-900/90 border border-slate-800">
-            {onGoWelcomeHome && (
-              <button
-                type="button"
-                onClick={onGoWelcomeHome}
-                className="px-4 py-1.5 rounded-full text-xs font-semibold text-slate-400 hover:text-white transition-colors flex items-center gap-1.5"
-              >
-                <Home className="w-3.5 h-3.5" />
-                <span>Welcome Home</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="px-4 py-1.5 rounded-full text-xs font-semibold bg-indigo-600 text-white shadow-sm flex items-center gap-1.5"
-            >
-              <LayoutDashboard className="w-3.5 h-3.5" />
-              <span>Work Dashboard</span>
-            </button>
-          </nav>
-
-          {/* Right Navigation Controls */}
-          <div className="flex items-center gap-3">
-            {user && (
-              <div className="hidden sm:flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-700/80">
-                <div className="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-sky-500 text-white text-xs font-bold flex items-center justify-center shrink-0">
-                  {(user.name || 'E').charAt(0).toUpperCase()}
-                </div>
-                <span className="text-xs font-semibold text-slate-200 max-w-[150px] truncate">
-                  Welcome, {user.name}
-                </span>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                  {user.provider || 'Email'}
-                </span>
-              </div>
-            )}
-
-            {/* Quick Demo Pill CTA */}
-            <button
-              onClick={onLaunchDemo}
-              className="group flex items-center gap-2 px-4 py-2 rounded-full bg-slate-800/90 hover:bg-slate-750 border border-slate-700/80 text-sm font-semibold text-slate-200 hover:text-white transition-all shadow-sm hover:shadow-indigo-500/10 hover:border-indigo-500/40"
-            >
-              <Zap className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
-              <span className="hidden md:inline">⚡ Watch Physics Demo</span>
-              <span className="md:hidden">Demo</span>
-              <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
-            </button>
-
-            {onLogout && (
-              <button
-                onClick={onLogout}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-300 hover:text-rose-200 transition-all"
-                title="Logout"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Logout</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
+      {/* SHARED FLOATING GLASS HEADER */}
+      <StudioHeader
+        user={user}
+        activeTab="dashboard"
+        onGoHome={onGoWelcomeHome}
+        onOpenDashboard={() => {}}
+        onLogout={onLogout}
+      />
 
       {/* HERO SECTION */}
       <main className="flex-1 max-w-6xl mx-auto px-6 pt-12 pb-20 flex flex-col items-center">
@@ -1061,6 +984,7 @@ export default function LandingPage({
           </div>
         </div>
       )}
+      <StudioFooter />
     </div>
   );
 }

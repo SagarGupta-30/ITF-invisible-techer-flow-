@@ -1,15 +1,14 @@
 import React from 'react';
 import {
-  Sparkles,
   ArrowRight,
   Zap,
   Upload,
   Mic,
   Video,
-  LogOut,
-  LayoutDashboard,
-  Home
+  MousePointer2
 } from 'lucide-react';
+import StudioHeader from './StudioHeader';
+import StudioFooter from './StudioFooter';
 
 export default function WelcomeHome({
   user,
@@ -19,159 +18,227 @@ export default function WelcomeHome({
   onLogout
 }) {
   const displayName = user?.name || 'Educator';
-  const rawProvider = user?.provider || 'Email';
-  const providerLabel =
-    rawProvider === 'Mobile'
-      ? 'Mobile OTP'
-      : rawProvider === 'Guest'
-        ? 'Guest Trial'
-        : rawProvider;
+  const firstName = displayName.split(' ')[0] || displayName;
 
   return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100 flex flex-col relative overflow-hidden">
+    <div className="min-h-screen bg-[#070b18] text-slate-100 flex flex-col relative overflow-hidden">
       {/* Ambient lighting */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[420px] bg-gradient-to-b from-indigo-600/15 via-sky-900/10 to-transparent blur-3xl pointer-events-none -z-10" />
-      <div className="absolute bottom-10 right-10 w-80 h-80 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="absolute bottom-20 right-10 w-80 h-80 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none -z-10" />
 
-      {/* UNIFIED TOP HEADER */}
-      <header className="w-full border-b border-slate-800/80 bg-[#0B1120]/80 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 h-18 flex items-center justify-between gap-4">
-          {/* Logo */}
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 p-0.5 shadow-lg shadow-indigo-500/20 flex items-center justify-center">
-              <div className="w-full h-full bg-[#0B1120] rounded-[10px] flex items-center justify-center">
-                <svg className="w-5 h-5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 19l7-7 3 3-7 7-3-3z" />
-                  <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
-                  <path d="M2 2l7.586 7.586" />
-                  <circle cx="11" cy="11" r="2" />
+      {/* Subtle Academic Chalkboard / Equation Backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none select-none fixed inset-0 overflow-hidden opacity-[0.07] font-serif italic text-slate-200 z-0"
+      >
+        <div className="absolute top-28 left-10 text-2xl -rotate-3">dv/dx = e²</div>
+        <div className="absolute top-44 left-1/4 text-xl rotate-2">f(x) = 0</div>
+        <div className="absolute top-36 right-16 text-2xl rotate-3">E = mc²</div>
+        <div className="absolute bottom-40 left-16 text-2xl rotate-1">a + b = 2c</div>
+        <div className="absolute bottom-28 right-1/4 text-2xl -rotate-2">F = mv²/r</div>
+        <div className="absolute top-1/2 left-12 text-lg -rotate-6">dy/dx = 2x</div>
+      </div>
+
+      {/* Shared Floating Glass Header */}
+      <StudioHeader
+        user={user}
+        activeTab="home"
+        onGoHome={() => {}}
+        onOpenDashboard={onOpenDashboard}
+        onLogout={onLogout}
+      />
+
+      {/* Main Content */}
+      <main className="flex-1 relative z-10">
+        {/* Two-Column Hero */}
+        <section className="max-w-7xl mx-auto px-6 pt-12 pb-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          {/* Left Column */}
+          <div className="lg:col-span-6">
+            <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-white via-indigo-100 to-purple-200 bg-clip-text text-transparent leading-[1.15]">
+              {isNewUser ? `Welcome, ${firstName}!` : `Welcome Back, ${firstName}!`}
+            </h1>
+            <p className="text-slate-300 text-base sm:text-lg mt-4 max-w-xl leading-relaxed">
+              Your AI SmartBoard Studio is ready. Upload any question image and voice recording to generate 60fps synchronized whiteboard lessons.
+            </p>
+
+            <div className="mt-8 flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={onOpenDashboard}
+                className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-semibold shadow-[0_0_30px_rgba(79,70,229,0.5)] transition inline-flex items-center gap-2"
+              >
+                <span>Open Work Dashboard</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onTryDemo}
+                className="px-6 py-3.5 rounded-xl bg-[#121933]/90 hover:bg-[#182244] border border-white/15 text-slate-100 font-semibold transition inline-flex items-center gap-2"
+              >
+                <Zap className="w-4 h-4 text-amber-400" />
+                <span>Try Instant Demo Lesson</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Right Column — Layered Interactive STEM Subject Cards */}
+          <div className="lg:col-span-6 relative min-h-[340px] flex items-center justify-center">
+            <div className="relative w-full max-w-lg h-[330px]">
+              {/* 3. Physics Equation Card (behind bottom-left) */}
+              <div className="absolute left-0 bottom-2 w-[72%] rounded-2xl bg-[#0e152b]/85 backdrop-blur-xl border border-sky-400/25 p-5 shadow-[0_18px_50px_rgba(0,0,0,0.55)] hover:-translate-y-1 transition-all duration-300 z-10">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mb-2">
+                  Physics • Kinematics &amp; Energy
+                </div>
+                <div className="space-y-1.5 font-mono text-xs sm:text-sm text-slate-200">
+                  <div>E = ½mv²</div>
+                  <div>F = mv² / r</div>
+                  <div>V = IR</div>
+                </div>
+              </div>
+
+              {/* 1. Mathematics Card (top-right, pink/indigo glow) */}
+              <div className="absolute right-4 top-0 w-[78%] rounded-2xl bg-[#0d1328]/90 backdrop-blur-xl border border-pink-400/40 p-4 shadow-[0_0_35px_rgba(236,72,153,0.18)] hover:-translate-y-1 transition-all duration-300 z-20">
+                <div className="flex items-center justify-between gap-4">
+                  {/* Right-triangle SVG */}
+                  <svg className="w-28 h-24 shrink-0" viewBox="0 0 120 100" fill="none">
+                    <polygon
+                      points="20,82 20,18 98,82"
+                      stroke="#818cf8"
+                      strokeWidth="2.5"
+                      fill="rgba(99,102,241,0.12)"
+                    />
+                    <rect x="20" y="70" width="12" height="12" stroke="#38bdf8" strokeWidth="1.5" />
+                    <text x="8" y="54" fill="#cbd5e1" fontSize="11" fontFamily="monospace">a</text>
+                    <text x="55" y="95" fill="#cbd5e1" fontSize="11" fontFamily="monospace">b</text>
+                    <text x="64" y="46" fill="#f472b6" fontSize="11" fontFamily="monospace">c</text>
+                  </svg>
+                  <div className="space-y-1 font-mono text-xs text-slate-200 flex-1">
+                    <div className="text-[10px] font-sans font-bold uppercase tracking-wider text-pink-300 mb-1">
+                      Mathematics
+                    </div>
+                    <div>a² + b² = c²</div>
+                    <div>x = √(b² + 6c²)</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. Biology Card (overlapping bottom-right, emerald/cyan glow) */}
+              <div className="absolute right-0 bottom-0 w-[64%] rounded-2xl bg-[#0b1326]/95 backdrop-blur-xl border border-emerald-400/45 p-4 shadow-[0_0_35px_rgba(16,185,129,0.2)] hover:-translate-y-1 transition-all duration-300 z-30">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 mb-2">
+                  Biology • Cell &amp; DNA
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  {/* Eukaryotic Cell SVG */}
+                  <svg className="w-24 h-20 shrink-0" viewBox="0 0 110 90" fill="none">
+                    <ellipse cx="52" cy="45" rx="42" ry="34" fill="rgba(56,189,248,0.14)" stroke="#34d399" strokeWidth="2" />
+                    <circle cx="52" cy="44" r="14" fill="rgba(168,85,247,0.35)" stroke="#c084fc" strokeWidth="2" />
+                    <circle cx="54" cy="43" r="5" fill="#e879f9" />
+                    <ellipse cx="28" cy="36" rx="7" ry="4" transform="rotate(-25 28 36)" fill="#fb923c" opacity="0.85" />
+                    <ellipse cx="75" cy="56" rx="7" ry="4" transform="rotate(20 75 56)" fill="#fb923c" opacity="0.85" />
+                    <text x="6" y="14" fill="#94a3b8" fontSize="8">Mitochondria</text>
+                    <text x="12" y="86" fill="#94a3b8" fontSize="8">Cell</text>
+                  </svg>
+
+                  {/* DNA Double-Helix SVG */}
+                  <svg className="w-16 h-20 shrink-0" viewBox="0 0 60 90" fill="none">
+                    <path d="M15 8 C45 22, 15 38, 45 52 C15 66, 45 80, 15 86" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" />
+                    <path d="M45 8 C15 22, 45 38, 15 52 C45 66, 15 80, 45 86" stroke="#f472b6" strokeWidth="2.5" strokeLinecap="round" />
+                    <line x1="20" y1="18" x2="40" y2="18" stroke="#34d399" strokeWidth="1.8" />
+                    <line x1="20" y1="35" x2="40" y2="35" stroke="#fbbf24" strokeWidth="1.8" />
+                    <line x1="20" y1="52" x2="40" y2="52" stroke="#34d399" strokeWidth="1.8" />
+                    <line x1="20" y1="69" x2="40" y2="69" stroke="#fbbf24" strokeWidth="1.8" />
+                    <text x="20" y="90" fill="#cbd5e1" fontSize="8" fontWeight="bold">DNA</text>
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section: "The Invisible Workflow" */}
+        <section className="max-w-7xl mx-auto px-6 py-8">
+          <h2 className="text-xl font-bold text-white mb-5">The Invisible Workflow</h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* 1. Upload Question & Voice */}
+            <div className="rounded-2xl bg-[#0d1328]/80 backdrop-blur-xl border border-indigo-500/35 p-5 shadow-[0_0_25px_rgba(99,102,241,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
+              <div className="flex items-center gap-2.5 text-sm font-bold text-white">
+                <div className="w-7 h-7 rounded-lg bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300">
+                  <Upload className="w-3.5 h-3.5" />
+                </div>
+                <span>1. Upload Question &amp; Voice</span>
+              </div>
+
+              <div className="mt-4 relative h-28 rounded-xl bg-[#080d1e]/90 border border-white/10 overflow-hidden flex items-center justify-center">
+                <svg className="w-full h-full" viewBox="0 0 280 110" fill="none">
+                  <path d="M0 80 Q 45 45, 90 80 T 180 80 T 280 75" stroke="#6366f1" strokeWidth="2" opacity="0.55" />
+                  <path d="M0 90 Q 55 60, 110 90 T 220 90 T 280 85" stroke="#38bdf8" strokeWidth="1.5" opacity="0.35" />
+                  <rect x="115" y="22" width="50" height="64" rx="6" fill="#131c3a" stroke="#818cf8" strokeWidth="1.5" />
+                  <line x1="125" y1="36" x2="155" y2="36" stroke="#cbd5e1" strokeWidth="2" strokeLinecap="round" />
+                  <line x1="125" y1="46" x2="150" y2="46" stroke="#64748b" strokeWidth="2" strokeLinecap="round" />
+                  <line x1="125" y1="56" x2="145" y2="56" stroke="#64748b" strokeWidth="2" strokeLinecap="round" />
                 </svg>
               </div>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-xl tracking-tight text-white">ITF</span>
-                <span className="text-[11px] font-semibold tracking-wider text-indigo-400 uppercase bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">
-                  Invisible Teacher Flow
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 font-medium">AI SmartBoard Video Synthesis</p>
-            </div>
-          </div>
 
-          {/* Navigation Pills */}
-          <nav className="hidden md:flex items-center gap-1.5 p-1 rounded-full bg-slate-900/90 border border-slate-800">
-            <button
-              type="button"
-              className="px-4 py-1.5 rounded-full text-xs font-semibold bg-indigo-600 text-white shadow-sm flex items-center gap-1.5"
-            >
-              <Home className="w-3.5 h-3.5" />
-              <span>Welcome Home</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenDashboard}
-              className="px-4 py-1.5 rounded-full text-xs font-semibold text-slate-400 hover:text-white transition-colors flex items-center gap-1.5"
-            >
-              <LayoutDashboard className="w-3.5 h-3.5" />
-              <span>Work Dashboard</span>
-            </button>
-          </nav>
-
-          {/* User Pill & Logout */}
-          <div className="flex items-center gap-3">
-            {user && (
-              <div className="hidden sm:flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-700/80">
-                <div className="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-sky-500 text-white text-xs font-bold flex items-center justify-center shrink-0">
-                  {displayName.charAt(0).toUpperCase()}
+            {/* 2. Word-Level Voice Resonance */}
+            <div className="rounded-2xl bg-[#0d1328]/80 backdrop-blur-xl border border-cyan-500/35 p-5 shadow-[0_0_25px_rgba(34,211,238,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
+              <div className="flex items-center gap-2.5 text-sm font-bold text-white">
+                <div className="w-7 h-7 rounded-lg bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-cyan-300">
+                  <Mic className="w-3.5 h-3.5" />
                 </div>
-                <span className="text-xs font-semibold text-slate-200 max-w-[150px] truncate">
-                  Welcome, {displayName}
-                </span>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                  {providerLabel}
-                </span>
+                <span>2. Word-Level Voice Resonance</span>
               </div>
-            )}
 
-            {onLogout && (
-              <button
-                type="button"
-                onClick={onLogout}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-300 hover:text-rose-200 transition-all"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Logout</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {/* MAIN WELCOME HERO */}
-      <main className="flex-1 max-w-5xl mx-auto px-6 py-16 flex flex-col items-center justify-center text-center">
-        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white tracking-tight leading-[1.15] mb-5">
-          {isNewUser ? `Welcome Home, ${displayName}!` : `Welcome Back, ${displayName}!`}
-        </h1>
-
-        <p className="text-base sm:text-lg text-slate-400 max-w-2xl leading-relaxed mb-10">
-          Your AI SmartBoard Studio is ready. Upload any question image and voice recording to generate a 60fps synchronized whiteboard lesson.
-        </p>
-
-        {/* Primary & Secondary CTAs */}
-        <div className="flex flex-col sm:flex-row items-center gap-4 mb-16">
-          <button
-            type="button"
-            onClick={onOpenDashboard}
-            className="px-7 py-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-indigo-600 hover:from-indigo-500 hover:to-indigo-400 text-white font-bold text-base shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-2.5"
-          >
-            <LayoutDashboard className="w-5 h-5" />
-            <span>Open Work Dashboard →</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onTryDemo}
-            className="px-6 py-4 rounded-xl bg-slate-800/85 hover:bg-slate-800 border border-slate-700 hover:border-indigo-500/40 text-slate-200 hover:text-white font-semibold text-sm transition-all flex items-center gap-2"
-          >
-            <Zap className="w-4 h-4 text-amber-400" />
-            <span>Try Instant Demo Lesson →</span>
-          </button>
-        </div>
-
-        {/* 3 Crisp Feature Cards */}
-        <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
-          <div className="bg-[#151E32]/65 border border-slate-800 rounded-2xl p-6 hover:border-indigo-500/30 transition-colors">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-center mb-4">
-              <Upload className="w-5 h-5 text-indigo-400" />
+              <div className="mt-4 h-28 rounded-xl bg-[#080d1e]/90 border border-white/10 px-5 flex items-center justify-center gap-4">
+                <Mic className="w-7 h-7 text-cyan-400 shrink-0" />
+                <div className="flex items-center gap-1.5 h-16">
+                  {[24, 48, 32, 60, 42, 64, 28, 52, 36, 56, 30, 44, 22].map((h, idx) => (
+                    <div
+                      key={idx}
+                      className="w-1.5 rounded-full bg-gradient-to-t from-indigo-500 via-cyan-400 to-emerald-400"
+                      style={{ height: `${h}%` }}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
-            <h3 className="text-base font-bold text-white mb-1.5">1. Upload Question &amp; Voice</h3>
-            <p className="text-sm text-slate-400 leading-relaxed">
-              Drop any printed slide or handwritten notebook photo alongside your voice explanation.
-            </p>
-          </div>
 
-          <div className="bg-[#151E32]/65 border border-slate-800 rounded-2xl p-6 hover:border-sky-500/30 transition-colors">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/25 flex items-center justify-center mb-4">
-              <Mic className="w-5 h-5 text-sky-400" />
-            </div>
-            <h3 className="text-base font-bold text-white mb-1.5">2. Word-Level Voice Resonance</h3>
-            <p className="text-sm text-slate-400 leading-relaxed">
-              Whisper-anchored timestamps keep highlights, diagrams, and equations locked to your voice.
-            </p>
-          </div>
+            {/* 3. 60fps Video Export */}
+            <div className="rounded-2xl bg-[#0d1328]/80 backdrop-blur-xl border border-emerald-500/35 p-5 shadow-[0_0_25px_rgba(16,185,129,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between min-h-[190px]">
+              <div className="flex items-center gap-2.5 text-sm font-bold text-white">
+                <div className="w-7 h-7 rounded-lg bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
+                  <Video className="w-3.5 h-3.5" />
+                </div>
+                <span>3. 60fps Video Export</span>
+              </div>
 
-          <div className="bg-[#151E32]/65 border border-slate-800 rounded-2xl p-6 hover:border-emerald-500/30 transition-colors">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center mb-4">
-              <Video className="w-5 h-5 text-emerald-400" />
+              <div className="mt-4 relative h-28 rounded-xl bg-[#080d1e]/90 border border-white/10 p-3 flex flex-col justify-between overflow-hidden">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-rose-400/70" />
+                  <span className="w-2 h-2 rounded-full bg-amber-400/70" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-400/70" />
+                </div>
+                <div className="flex items-center justify-center">
+                  <MousePointer2 className="w-5 h-5 text-white drop-shadow" />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="h-1.5 flex-1 rounded-full bg-slate-800 overflow-hidden">
+                    <div className="h-full w-3/4 bg-gradient-to-r from-indigo-500 to-emerald-400 rounded-full" />
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold whitespace-nowrap">
+                    Exported in 1080p!
+                  </span>
+                </div>
+              </div>
             </div>
-            <h3 className="text-base font-bold text-white mb-1.5">3. 60fps Video Export</h3>
-            <p className="text-sm text-slate-400 leading-relaxed">
-              Export crisp 1080p whiteboard lesson videos with synced teacher audio in a single click.
-            </p>
           </div>
-        </div>
+        </section>
       </main>
+
+      {/* Shared Footer */}
+      <StudioFooter />
     </div>
   );
 }
