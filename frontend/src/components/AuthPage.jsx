@@ -399,7 +399,7 @@ export default function AuthPage({ onAuthSuccess }) {
         className="fixed inset-0 w-full h-full object-cover pointer-events-none select-none z-0"
       />
       {/* Dark navy gradient scrim — preserves text contrast while classroom plays behind */}
-      <div className="fixed inset-0 bg-gradient-to-br from-[#070a17]/80 via-[#0b1024]/75 to-[#070a17]/85 pointer-events-none z-0" />
+      <div className="fixed inset-0 bg-gradient-to-br from-[#070a17]/62 via-[#0b1024]/55 to-[#070a17]/68 pointer-events-none z-0" />
 
       {/* Realistic iOS/Android Incoming Message Toast (Demo Mode Only) */}
       {demoToastOtp && otpActiveChannel && (
@@ -434,9 +434,9 @@ export default function AuthPage({ onAuthSuccess }) {
         </div>
       )}
 
-      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 bg-[#0d1328]/88 backdrop-blur-xl border border-white/15 rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.65)] overflow-hidden relative z-10">
+      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 bg-[#0d1328]/55 backdrop-blur-md border border-white/20 rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.6)] overflow-hidden relative z-10">
         {/* LEFT SHOWCASE PANEL (Minimalist) */}
-        <div className="lg:col-span-5 bg-[#090d1e]/75 p-10 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-white/10">
+        <div className="lg:col-span-5 bg-[#090d1e]/40 p-10 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-white/10">
           <div>
             {/* Brand */}
             <div className="flex items-center gap-3 mb-12">
@@ -493,7 +493,7 @@ export default function AuthPage({ onAuthSuccess }) {
         </div>
 
         {/* RIGHT AUTH CARD */}
-        <div className="lg:col-span-7 bg-[#0f162e]/85 p-8 sm:p-10 flex flex-col justify-center">
+        <div className="lg:col-span-7 bg-[#0f162e]/48 p-8 sm:p-10 flex flex-col justify-center">
           {/* Sign Up / Log In Toggle */}
           <div className="flex p-1 rounded-xl bg-slate-900/90 border border-slate-800 mb-6">
             <button
