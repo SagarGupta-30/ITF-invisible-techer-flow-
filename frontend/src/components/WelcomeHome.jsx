@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowRight,
-  Zap,
+  Play,
   Upload,
   Mic,
   Video,
@@ -19,6 +19,28 @@ export default function WelcomeHome({
 }) {
   const displayName = user?.name || 'Educator';
   const firstName = displayName.split(' ')[0] || displayName;
+
+  const [activeCardIndex, setActiveCardIndex] = useState(0);
+  const [isDeckHovered, setIsDeckHovered] = useState(false);
+
+  useEffect(() => {
+    if (isDeckHovered) return;
+    const timer = setInterval(() => {
+      setActiveCardIndex((prev) => (prev + 1) % 3);
+    }, 3400);
+    return () => clearInterval(timer);
+  }, [isDeckHovered]);
+
+  const getSlotClasses = (cardIndex, activeBorderClass) => {
+    const slot = (cardIndex - activeCardIndex + 3) % 3;
+    if (slot === 0) {
+      return `z-30 -translate-x-8 translate-y-2 scale-100 opacity-100 shadow-[0_24px_60px_rgba(0,0,0,0.8)] ${activeBorderClass}`;
+    }
+    if (slot === 1) {
+      return 'z-20 translate-x-20 -translate-y-28 scale-[0.90] opacity-85 hover:opacity-100 cursor-pointer border-white/15';
+    }
+    return 'z-10 translate-x-16 translate-y-28 scale-[0.86] opacity-75 hover:opacity-95 cursor-pointer border-white/10';
+  };
 
   return (
     <div className="min-h-screen bg-[#07090f] text-slate-100 flex flex-col relative overflow-x-hidden">
@@ -80,7 +102,7 @@ export default function WelcomeHome({
               <button
                 type="button"
                 onClick={onOpenDashboard}
-                className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-semibold shadow-[0_0_30px_rgba(79,70,229,0.5)] transition inline-flex items-center gap-2"
+                className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-[#050811] font-bold shadow-[0_0_25px_rgba(34,211,238,0.35)] transition inline-flex items-center gap-2"
               >
                 <span>Open Work Dashboard</span>
                 <ArrowRight className="w-4 h-4" />
@@ -89,31 +111,29 @@ export default function WelcomeHome({
               <button
                 type="button"
                 onClick={onTryDemo}
-                className="px-6 py-3.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/12 text-slate-100 font-semibold transition inline-flex items-center gap-2"
+                className="px-6 py-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-slate-100 font-semibold transition inline-flex items-center gap-2"
               >
-                <Zap className="w-4 h-4 text-amber-400" />
+                <Play className="w-3.5 h-3.5 fill-current text-cyan-400" />
                 <span>Try Instant Demo Lesson</span>
               </button>
             </div>
           </div>
 
-          {/* Right Column — Layered Interactive STEM Subject Cards */}
-          <div className="lg:col-span-6 relative min-h-[340px] flex items-center justify-center">
-            <div className="relative w-full max-w-lg h-[330px]">
-              {/* 3. Physics Equation Card (behind bottom-left) */}
-              <div className="absolute left-0 bottom-2 w-[72%] rounded-2xl bg-[#090b10]/55 backdrop-blur-md border border-white/[0.08] p-5 shadow-[0_18px_50px_rgba(0,0,0,0.55)] hover:-translate-y-1 transition-all duration-300 z-10">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mb-2">
-                  Physics • Kinematics &amp; Energy
-                </div>
-                <div className="space-y-1.5 font-mono text-xs sm:text-sm text-slate-200">
-                  <div>E = ½mv²</div>
-                  <div>F = mv² / r</div>
-                  <div>V = IR</div>
-                </div>
-              </div>
-
-              {/* 1. Mathematics Card (top-right, pink/indigo glow) */}
-              <div className="absolute right-4 top-0 w-[78%] rounded-2xl bg-[#090b10]/55 backdrop-blur-md border border-pink-400/30 p-4 shadow-[0_0_35px_rgba(236,72,153,0.12)] hover:-translate-y-1 transition-all duration-300 z-20">
+          {/* Right Column — Wide-Range Orbital Swapping STEM Cards */}
+          <div className="lg:col-span-6 flex flex-col items-center justify-center">
+            <div
+              className="relative h-[390px] sm:h-[420px] w-full flex items-center justify-center"
+              onMouseEnter={() => setIsDeckHovered(true)}
+              onMouseLeave={() => setIsDeckHovered(false)}
+            >
+              {/* Card 0: Mathematics */}
+              <div
+                onClick={() => setActiveCardIndex(0)}
+                className={`absolute w-[340px] sm:w-[380px] rounded-2xl bg-[#090b10]/85 backdrop-blur-md border p-5 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${getSlotClasses(
+                  0,
+                  'border-pink-400/60'
+                )}`}
+              >
                 <div className="flex items-center justify-between gap-4">
                   {/* Right-triangle SVG */}
                   <svg className="w-28 h-24 shrink-0" viewBox="0 0 120 100" fill="none">
@@ -128,7 +148,7 @@ export default function WelcomeHome({
                     <text x="55" y="95" fill="#cbd5e1" fontSize="11" fontFamily="monospace">b</text>
                     <text x="64" y="46" fill="#f472b6" fontSize="11" fontFamily="monospace">c</text>
                   </svg>
-                  <div className="space-y-1 font-mono text-xs text-slate-200 flex-1">
+                  <div className="space-y-1.5 font-mono text-xs sm:text-sm text-slate-200 flex-1">
                     <div className="text-[10px] font-sans font-bold uppercase tracking-wider text-pink-300 mb-1">
                       Mathematics
                     </div>
@@ -138,14 +158,39 @@ export default function WelcomeHome({
                 </div>
               </div>
 
-              {/* 2. Biology Card (overlapping bottom-right, emerald/cyan glow) */}
-              <div className="absolute right-0 bottom-0 w-[64%] rounded-2xl bg-[#090b10]/55 backdrop-blur-md border border-emerald-400/35 p-4 shadow-[0_0_35px_rgba(16,185,129,0.14)] hover:-translate-y-1 transition-all duration-300 z-30">
+              {/* Card 1: Physics • Kinematics & Energy */}
+              <div
+                onClick={() => setActiveCardIndex(1)}
+                className={`absolute w-[340px] sm:w-[380px] rounded-2xl bg-[#090b10]/85 backdrop-blur-md border p-5 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${getSlotClasses(
+                  1,
+                  'border-cyan-400/60'
+                )}`}
+              >
+                <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 mb-3">
+                  Physics • Kinematics &amp; Energy
+                </div>
+                <div className="grid grid-cols-2 gap-3 font-mono text-xs sm:text-sm text-slate-200">
+                  <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">E = ½mv²</div>
+                  <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">F = mv² / r</div>
+                  <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">V = IR</div>
+                  <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">s = ut + ½at²</div>
+                </div>
+              </div>
+
+              {/* Card 2: Biology • Cell & DNA */}
+              <div
+                onClick={() => setActiveCardIndex(2)}
+                className={`absolute w-[340px] sm:w-[380px] rounded-2xl bg-[#090b10]/85 backdrop-blur-md border p-5 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${getSlotClasses(
+                  2,
+                  'border-emerald-400/60'
+                )}`}
+              >
                 <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 mb-2">
                   Biology • Cell &amp; DNA
                 </div>
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-4">
                   {/* Eukaryotic Cell SVG */}
-                  <svg className="w-24 h-20 shrink-0" viewBox="0 0 110 90" fill="none">
+                  <svg className="w-28 h-24 shrink-0" viewBox="0 0 110 90" fill="none">
                     <ellipse cx="52" cy="45" rx="42" ry="34" fill="rgba(56,189,248,0.14)" stroke="#34d399" strokeWidth="2" />
                     <circle cx="52" cy="44" r="14" fill="rgba(168,85,247,0.35)" stroke="#c084fc" strokeWidth="2" />
                     <circle cx="54" cy="43" r="5" fill="#e879f9" />
@@ -156,7 +201,7 @@ export default function WelcomeHome({
                   </svg>
 
                   {/* DNA Double-Helix SVG */}
-                  <svg className="w-16 h-20 shrink-0" viewBox="0 0 60 90" fill="none">
+                  <svg className="w-20 h-24 shrink-0" viewBox="0 0 60 90" fill="none">
                     <path d="M15 8 C45 22, 15 38, 45 52 C15 66, 45 80, 15 86" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" />
                     <path d="M45 8 C15 22, 45 38, 15 52 C45 66, 15 80, 45 86" stroke="#f472b6" strokeWidth="2.5" strokeLinecap="round" />
                     <line x1="20" y1="18" x2="40" y2="18" stroke="#34d399" strokeWidth="1.8" />
@@ -167,6 +212,22 @@ export default function WelcomeHome({
                   </svg>
                 </div>
               </div>
+            </div>
+
+            {/* Interactive Deck Indicator Dots */}
+            <div className="flex items-center gap-2 mt-4">
+              {['Mathematics', 'Physics', 'Biology'].map((label, idx) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-label={`Show ${label} card`}
+                  onClick={() => setActiveCardIndex(idx)}
+                  className={`h-1.5 rounded-full transition-all duration-300 ${activeCardIndex === idx
+                    ? 'w-6 bg-cyan-400 shadow-[0_0_8px_#22d3ee]'
+                    : 'w-2 bg-white/20 hover:bg-white/40'
+                    }`}
+                />
+              ))}
             </div>
           </div>
         </section>
