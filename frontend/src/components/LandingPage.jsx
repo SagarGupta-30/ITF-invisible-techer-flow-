@@ -499,7 +499,21 @@ export default function LandingPage({
   };
 
   return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100 flex flex-col relative overflow-hidden">
+    <div className="min-h-screen bg-[#070b18] text-slate-100 flex flex-col relative overflow-x-hidden">
+      {/* Seamless Radial-Masked AI Collaboration GIF Background */}
+      <div className="fixed inset-0 flex items-center justify-center pointer-events-none select-none z-0 overflow-hidden">
+        <img
+          src="/ai-collab.gif"
+          onError={(e) => {
+            e.currentTarget.onerror = null;
+            e.currentTarget.src = 'https://cdnl.iconscout.com/lottie/premium/thumb/ai-and-people-working-together-animation-gif-download-8797122.gif';
+          }}
+          alt=""
+          aria-hidden="true"
+          className="w-[780px] max-w-[90vw] opacity-[0.16] mix-blend-lighten [mask-image:radial-gradient(circle,black_40%,transparent_75%)]"
+        />
+      </div>
+
       {/* Background ambient lighting effects */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[450px] bg-gradient-to-b from-indigo-600/15 via-indigo-900/10 to-transparent blur-3xl pointer-events-none -z-10" />
       <div className="absolute -top-32 right-10 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none -z-10" />
@@ -516,7 +530,7 @@ export default function LandingPage({
       />
 
       {/* HERO SECTION */}
-      <main className="flex-1 max-w-6xl mx-auto px-6 pt-12 pb-20 flex flex-col items-center">
+      <main className="flex-1 max-w-6xl mx-auto px-6 pt-12 pb-20 flex flex-col items-center relative z-10">
         {/* Badge */}
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold mb-6 shadow-inner">
           <Sparkles className="w-3.5 h-3.5 text-indigo-400 animate-pulse" />
