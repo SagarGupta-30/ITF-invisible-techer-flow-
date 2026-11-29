@@ -390,10 +390,16 @@ export default function AuthPage({ onAuthSuccess }) {
   const formattedTimer = `00:${String(resendTimer).padStart(2, '0')}`;
 
   return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
-      {/* Ambient background glow */}
-      <div className="absolute -top-40 left-1/4 w-[600px] h-[500px] bg-indigo-600/15 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-40 right-1/4 w-[500px] h-[450px] bg-sky-600/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="min-h-screen text-slate-100 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
+      {/* Animated classroom background GIF */}
+      <img
+        src="/auth-bg.gif"
+        alt=""
+        aria-hidden="true"
+        className="fixed inset-0 w-full h-full object-cover pointer-events-none select-none z-0"
+      />
+      {/* Dark navy gradient scrim — preserves text contrast while classroom plays behind */}
+      <div className="fixed inset-0 bg-gradient-to-br from-[#070a17]/80 via-[#0b1024]/75 to-[#070a17]/85 pointer-events-none z-0" />
 
       {/* Realistic iOS/Android Incoming Message Toast (Demo Mode Only) */}
       {demoToastOtp && otpActiveChannel && (
@@ -428,9 +434,9 @@ export default function AuthPage({ onAuthSuccess }) {
         </div>
       )}
 
-      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 bg-[#151E32]/85 backdrop-blur-2xl border border-slate-800/90 rounded-3xl shadow-2xl shadow-black/60 overflow-hidden relative z-10">
+      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 bg-[#0d1328]/88 backdrop-blur-xl border border-white/15 rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.65)] overflow-hidden relative z-10">
         {/* LEFT SHOWCASE PANEL (Minimalist) */}
-        <div className="lg:col-span-5 bg-gradient-to-br from-indigo-950/80 via-[#11192E] to-[#0B1120] p-10 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800/80">
+        <div className="lg:col-span-5 bg-[#090d1e]/75 p-10 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-white/10">
           <div>
             {/* Brand */}
             <div className="flex items-center gap-3 mb-12">
@@ -487,7 +493,7 @@ export default function AuthPage({ onAuthSuccess }) {
         </div>
 
         {/* RIGHT AUTH CARD */}
-        <div className="lg:col-span-7 p-8 sm:p-10 flex flex-col justify-center">
+        <div className="lg:col-span-7 bg-[#0f162e]/85 p-8 sm:p-10 flex flex-col justify-center">
           {/* Sign Up / Log In Toggle */}
           <div className="flex p-1 rounded-xl bg-slate-900/90 border border-slate-800 mb-6">
             <button
