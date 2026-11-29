@@ -43,8 +43,9 @@ export default function WelcomeHome({
   };
 
   return (
-    <div className="min-h-screen bg-[#07090f] text-slate-100 flex flex-col relative overflow-x-hidden">
+    <div className="min-h-screen bg-[#0c1120] text-slate-100 flex flex-col relative overflow-x-hidden">
       {/* Ambient lighting */}
+      <div className="fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(56,189,248,0.10),rgba(99,102,241,0.06)_45%,transparent_80%)] pointer-events-none z-0" />
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[420px] bg-gradient-to-b from-indigo-500/[0.06] via-slate-900/[0.04] to-transparent blur-3xl pointer-events-none z-0" />
       <div className="absolute bottom-20 right-10 w-80 h-80 bg-emerald-500/[0.04] rounded-full blur-3xl pointer-events-none z-0" />
 
@@ -58,7 +59,7 @@ export default function WelcomeHome({
           }}
           alt=""
           aria-hidden="true"
-          className="w-[780px] max-w-[90vw] opacity-[0.34] brightness-150 contrast-125 saturate-125 mix-blend-lighten [mask-image:radial-gradient(circle,black_45%,transparent_76%)]"
+          className="w-[780px] max-w-[90vw] opacity-[0.44] brightness-[1.7] contrast-125 saturate-125 mix-blend-lighten [mask-image:radial-gradient(circle,black_48%,transparent_78%)]"
         />
       </div>
 
