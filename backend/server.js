@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import lessonRoutes from './routes/lessonRoutes.js';
+import authRoutes from './routes/authRoutes.js';
 import { uploadDir } from './middleware/upload.js';
 import { connectDB, isDbConnected } from './config/db.js';
 import Lesson from './models/Lesson.js';
@@ -93,6 +94,7 @@ app.use('/uploads', express.static(uploadDir, {
 }));
 
 // Mount REST API routes
+app.use('/api/auth', authRoutes);
 app.use('/api', lessonRoutes);
 
 // Root informational endpoint

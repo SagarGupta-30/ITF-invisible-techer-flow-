@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Sparkles,
   Mail,
@@ -14,8 +14,12 @@ import {
   Video,
   Mic,
   X,
-  AlertCircle
+  AlertCircle,
+  Loader2,
+  MessageSquare,
+  RotateCcw
 } from 'lucide-react';
+import { API_BASE_URL } from '../config';
 
 const REGISTERED_USERS_KEY = 'itf_registered_users';
 const CURRENT_USER_KEY = 'itf_current_user';
@@ -52,7 +56,9 @@ function persistSession(user) {
 export default function AuthPage({ onAuthSuccess }) {
   const [authTab, setAuthTab] = useState('signup'); // 'signup' | 'login'
   const [method, setMethod] = useState('email'); // 'email' | 'mobile'
+  const [emailSubMode, setEmailSubMode] = useState('otp'); // 'otp' | 'password'
   const [error, setError] = useState(null);
+  const [shakeOtp, setShakeOtp] = useState(false);
 
   // Email state
   const [fullName, setFullName] = useState('');
@@ -60,19 +66,34 @@ export default function AuthPage({ onAuthSuccess }) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // Mobile OTP state
+  // Mobile state
   const [countryCode, setCountryCode] = useState('+91');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [otpStep, setOtpStep] = useState('enter_phone'); // 'enter_phone' | 'verify_otp'
-  const [generatedOtp, setGeneratedOtp] = useState('');
-  const [otpInput, setOtpInput] = useState('');
   const [mobileName, setMobileName] = useState('');
+
+  // Shared Dynamic 6-Box OTP state (for both Mobile OTP & Email OTP)
+  const [otpActiveChannel, setOtpActiveChannel] = useState(null); // null | 'mobile' | 'email'
+  const [otpIdentifier, setOtpIdentifier] = useState('');
+  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [resendTimer, setResendTimer] = useState(0);
+  const [deliveryMode, setDeliveryMode] = useState('demo'); // 'live' | 'demo'
+  const [demoToastOtp, setDemoToastOtp] = useState(null);
+  const otpInputRefs = useRef([]);
 
   // Google Chooser Modal state
   const [showGoogleModal, setShowGoogleModal] = useState(false);
   const [customGoogleMode, setCustomGoogleMode] = useState(false);
   const [googleName, setGoogleName] = useState('');
   const [googleEmail, setGoogleEmail] = useState('');
+
+  useEffect(() => {
+    if (resendTimer <= 0) return;
+    const t = setInterval(() => {
+      setResendTimer((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [resendTimer]);
 
   const registeredGoogleAccounts = readRegisteredUsers().filter((u) => u.provider === 'Google');
   const defaultGooglePresets = [
@@ -90,6 +111,19 @@ export default function AuthPage({ onAuthSuccess }) {
     saveRegisteredUser(userObj);
     persistSession(userObj);
     onAuthSuccess(userObj, isNewSignUp);
+  };
+
+  const triggerOtpShake = () => {
+    setShakeOtp(true);
+    setTimeout(() => setShakeOtp(false), 500);
+  };
+
+  const resetOtpFlow = () => {
+    setOtpActiveChannel(null);
+    setOtpDigits(['', '', '', '', '', '']);
+    setDemoToastOtp(null);
+    setResendTimer(0);
+    setError(null);
   };
 
   // 1. Google Sign-In Handler
@@ -121,61 +155,167 @@ export default function AuthPage({ onAuthSuccess }) {
     completeAuth(userObj, !existing);
   };
 
-  // 2. Mobile OTP Handlers
-  const handleSendOtp = (e) => {
-    e.preventDefault();
+  // 2. Send Dynamic OTP (Email or Mobile)
+  const requestDynamicOtp = async (channel, identifier, name) => {
     setError(null);
+    setOtpLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/auth/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier, channel, name })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to send OTP. Please try again.');
+      }
+
+      setOtpActiveChannel(channel);
+      setOtpIdentifier(identifier);
+      setOtpDigits(['', '', '', '', '', '']);
+      setDeliveryMode(data.deliveryMode || 'demo');
+      setDemoToastOtp(data.deliveryMode === 'demo' && data.demoOtp ? data.demoOtp : null);
+      setResendTimer(30);
+
+      setTimeout(() => {
+        otpInputRefs.current[0]?.focus();
+      }, 60);
+    } catch (err) {
+      setError(err.message || 'Unable to send OTP. Check backend connection.');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleSendMobileOtp = (e) => {
+    e.preventDefault();
     const digits = phoneNumber.replace(/\D/g, '');
     if (digits.length !== 10) {
       setError('Please enter a valid 10-digit mobile number.');
       return;
     }
-
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setGeneratedOtp(code);
-    setOtpInput('');
-    setOtpStep('verify_otp');
+    if (authTab === 'signup' && !mobileName.trim()) {
+      setError('Please enter your full name.');
+      return;
+    }
+    requestDynamicOtp('mobile', `${countryCode}${digits}`, mobileName.trim());
   };
 
-  const handleVerifyOtp = (e) => {
+  const handleSendEmailOtp = (e) => {
+    e.preventDefault();
+    const trimmed = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (authTab === 'signup' && !fullName.trim()) {
+      setError('Please enter your full name.');
+      return;
+    }
+    requestDynamicOtp('email', trimmed, fullName.trim());
+  };
+
+  // 6-Box Input Handlers
+  const handleOtpDigitChange = (idx, value) => {
+    const clean = value.replace(/\D/g, '');
+    if (!clean) {
+      const next = [...otpDigits];
+      next[idx] = '';
+      setOtpDigits(next);
+      return;
+    }
+    const digit = clean.slice(-1);
+    const next = [...otpDigits];
+    next[idx] = digit;
+    setOtpDigits(next);
+    if (idx < 5) {
+      otpInputRefs.current[idx + 1]?.focus();
+    }
+  };
+
+  const handleOtpKeyDown = (idx, e) => {
+    if (e.key === 'Backspace') {
+      if (otpDigits[idx]) {
+        const next = [...otpDigits];
+        next[idx] = '';
+        setOtpDigits(next);
+      } else if (idx > 0) {
+        const next = [...otpDigits];
+        next[idx - 1] = '';
+        setOtpDigits(next);
+        otpInputRefs.current[idx - 1]?.focus();
+      }
+    } else if (e.key === 'ArrowLeft' && idx > 0) {
+      otpInputRefs.current[idx - 1]?.focus();
+    } else if (e.key === 'ArrowRight' && idx < 5) {
+      otpInputRefs.current[idx + 1]?.focus();
+    }
+  };
+
+  const handleOtpPaste = (e) => {
+    const pasted = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    e.preventDefault();
+    const next = ['', '', '', '', '', ''];
+    for (let i = 0; i < pasted.length; i++) {
+      next[i] = pasted[i];
+    }
+    setOtpDigits(next);
+    const focusIdx = Math.min(pasted.length, 5);
+    otpInputRefs.current[focusIdx]?.focus();
+  };
+
+  // Verify 6-Digit Dynamic OTP
+  const handleVerifyOtp = async (e) => {
     e.preventDefault();
     setError(null);
 
-    if (otpInput.trim() !== generatedOtp) {
-      setError(`Invalid OTP. Please enter ${generatedOtp} shown in the SMS banner above.`);
+    const code = otpDigits.join('');
+    if (code.length !== 6) {
+      setError('Please enter all 6 digits of your verification code.');
+      triggerOtpShake();
       return;
     }
 
-    const fullPhone = `${countryCode}${phoneNumber.replace(/\D/g, '')}`;
-    const existing = readRegisteredUsers().find((u) => u.phone === fullPhone);
+    const activeName = otpActiveChannel === 'mobile' ? mobileName.trim() : fullName.trim();
+    const existing = readRegisteredUsers().find((u) =>
+      otpActiveChannel === 'mobile'
+        ? u.phone === otpIdentifier
+        : u.email?.toLowerCase() === otpIdentifier.toLowerCase()
+    );
 
-    if (!existing && authTab === 'signup' && !mobileName.trim()) {
-      setError('Please enter your full name to complete sign up.');
-      return;
+    setOtpLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/auth/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          identifier: otpIdentifier,
+          otp: code,
+          name: activeName || existing?.name || '',
+          channel: otpActiveChannel
+        })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success || !data?.user) {
+        triggerOtpShake();
+        throw new Error(data?.error || 'Invalid or expired OTP.');
+      }
+
+      setDemoToastOtp(null);
+      const finalUser = existing
+        ? { ...existing, ...data.user, name: activeName || existing.name || data.user.name }
+        : data.user;
+      completeAuth(finalUser, !existing && authTab === 'signup');
+    } catch (err) {
+      setError(err.message || 'Verification failed.');
+    } finally {
+      setOtpLoading(false);
     }
-
-    const resolvedName =
-      mobileName.trim() ||
-      existing?.name ||
-      `Educator ${phoneNumber.slice(-4)}`;
-
-    const userObj = existing
-      ? { ...existing, name: resolvedName, provider: 'Mobile' }
-      : {
-          id: `usr-mobile-${Date.now()}`,
-          name: resolvedName,
-          email: '',
-          phone: fullPhone,
-          provider: 'Mobile',
-          avatar: '',
-          createdAt: new Date().toISOString()
-        };
-
-    completeAuth(userObj, !existing && authTab === 'signup');
   };
 
-  // 3. Manual Email ID Handler
-  const handleEmailSubmit = (e) => {
+  // 3. Manual Email + Password Handler
+  const handleEmailPasswordSubmit = (e) => {
     e.preventDefault();
     setError(null);
 
@@ -243,11 +383,46 @@ export default function AuthPage({ onAuthSuccess }) {
     onAuthSuccess(guestUser, false);
   };
 
+  const formattedTimer = `00:${String(resendTimer).padStart(2, '0')}`;
+
   return (
     <div className="min-h-screen bg-[#0B1120] text-slate-100 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
       {/* Ambient background glow */}
       <div className="absolute -top-40 left-1/4 w-[600px] h-[500px] bg-indigo-600/15 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-40 right-1/4 w-[500px] h-[450px] bg-sky-600/10 rounded-full blur-3xl pointer-events-none" />
+
+      {/* Realistic iOS/Android Incoming Message Toast (Demo Mode Only) */}
+      {demoToastOtp && otpActiveChannel && (
+        <div className="fixed top-4 right-4 z-50 w-80 max-w-[92vw] bg-slate-900/95 backdrop-blur-xl border border-emerald-500/40 rounded-2xl p-4 shadow-2xl shadow-black/60 animate-in slide-in-from-top-4 duration-200">
+          <div className="flex items-start justify-between gap-2 mb-1.5">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center">
+                <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-white">ITF Verification</div>
+                <div className="text-[10px] text-slate-400">
+                  {otpActiveChannel === 'mobile' ? 'SMS • Now' : 'Inbox • Now'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDemoToastOtp(null)}
+              className="text-slate-500 hover:text-white p-0.5"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Your ITF SmartBoard verification code is{' '}
+            <span className="font-mono font-bold text-emerald-300 bg-emerald-500/15 px-1.5 py-0.5 rounded border border-emerald-500/30 tracking-wider">
+              {demoToastOtp}
+            </span>
+            . Valid for 5 minutes.
+          </p>
+        </div>
+      )}
 
       <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 bg-[#151E32]/85 backdrop-blur-2xl border border-slate-800/90 rounded-3xl shadow-2xl shadow-black/60 overflow-hidden relative z-10">
         {/* LEFT SHOWCASE PANEL */}
@@ -344,7 +519,7 @@ export default function AuthPage({ onAuthSuccess }) {
               type="button"
               onClick={() => {
                 setAuthTab('signup');
-                setError(null);
+                resetOtpFlow();
               }}
               className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition-all ${
                 authTab === 'signup'
@@ -358,7 +533,7 @@ export default function AuthPage({ onAuthSuccess }) {
               type="button"
               onClick={() => {
                 setAuthTab('login');
-                setError(null);
+                resetOtpFlow();
               }}
               className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition-all ${
                 authTab === 'login'
@@ -376,7 +551,7 @@ export default function AuthPage({ onAuthSuccess }) {
             </h2>
             <p className="text-xs text-slate-400 mt-1">
               {authTab === 'signup'
-                ? 'Choose Google, Mobile OTP, or Email to get started.'
+                ? 'Choose Google, Mobile OTP, or Email verification to get started.'
                 : 'Sign in with Google, Mobile OTP, or your Email ID.'}
             </p>
           </div>
@@ -391,24 +566,11 @@ export default function AuthPage({ onAuthSuccess }) {
             }}
             className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-semibold text-sm transition-all flex items-center justify-center gap-3 shadow-md mb-5"
           >
-            {/* Official Google G Icon */}
             <svg className="w-5 h-5" viewBox="0 0 24 24">
-              <path
-                fill="#4285F4"
-                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
-              />
+              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
+              <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
             </svg>
             <span>Continue with Google</span>
           </button>
@@ -428,7 +590,7 @@ export default function AuthPage({ onAuthSuccess }) {
               type="button"
               onClick={() => {
                 setMethod('email');
-                setError(null);
+                resetOtpFlow();
               }}
               className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
                 method === 'email'
@@ -443,7 +605,7 @@ export default function AuthPage({ onAuthSuccess }) {
               type="button"
               onClick={() => {
                 setMethod('mobile');
-                setError(null);
+                resetOtpFlow();
               }}
               className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
                 method === 'mobile'
@@ -464,131 +626,134 @@ export default function AuthPage({ onAuthSuccess }) {
             </div>
           )}
 
-          {/* METHOD A: EMAIL FORM */}
-          {method === 'email' && (
-            <form onSubmit={handleEmailSubmit} className="space-y-4">
-              {authTab === 'signup' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Full Name
-                  </label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="e.g. Alakh Pandey"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
-                    />
-                  </div>
+          {/* SHARED 6-BOX DYNAMIC OTP VERIFICATION STEP */}
+          {otpActiveChannel ? (
+            <form onSubmit={handleVerifyOtp} className="space-y-4">
+              <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="text-xs text-slate-200 truncate">
+                    {deliveryMode === 'live'
+                      ? `We sent a 6-digit verification code to ${otpIdentifier}`
+                      : `Dynamic code generated for ${otpIdentifier}`}
+                  </span>
                 </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Email Address
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={resetOtpFlow}
+                  className="text-xs text-indigo-300 hover:text-white font-semibold shrink-0"
+                >
+                  Change
+                </button>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Password
+                <label className="block text-xs font-semibold text-slate-300 mb-2">
+                  Enter 6-Digit Verification Code
                 </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
-                    className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+                <div
+                  className={`grid grid-cols-6 gap-2 sm:gap-3 ${shakeOtp ? 'animate-bounce' : ''}`}
+                  onPaste={handleOtpPaste}
+                >
+                  {otpDigits.map((digit, idx) => (
+                    <input
+                      key={idx}
+                      ref={(el) => {
+                        otpInputRefs.current[idx] = el;
+                      }}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={1}
+                      value={digit}
+                      onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
+                      onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                      aria-label={`OTP digit ${idx + 1}`}
+                      className="h-12 sm:h-13 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 focus:outline-none text-center font-mono text-lg sm:text-xl font-bold text-white transition-all"
+                    />
+                  ))}
                 </div>
+              </div>
+
+              {/* 30-Second Countdown & Resend */}
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-400">
+                  {resendTimer > 0 ? `Resend OTP in ${formattedTimer}` : "Didn't receive the code?"}
+                </span>
+                <button
+                  type="button"
+                  disabled={resendTimer > 0 || otpLoading}
+                  onClick={() =>
+                    requestDynamicOtp(
+                      otpActiveChannel,
+                      otpIdentifier,
+                      otpActiveChannel === 'mobile' ? mobileName.trim() : fullName.trim()
+                    )
+                  }
+                  className={`inline-flex items-center gap-1.5 font-semibold transition-colors ${
+                    resendTimer > 0 || otpLoading
+                      ? 'text-slate-600 cursor-not-allowed'
+                      : 'text-indigo-400 hover:text-indigo-300'
+                  }`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Resend OTP</span>
+                </button>
               </div>
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+                disabled={otpLoading}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 disabled:opacity-60 text-white font-semibold text-sm shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2"
               >
-                <span>{authTab === 'signup' ? 'Create Account' : 'Sign In'}</span>
-                <ArrowRight className="w-4 h-4" />
+                {otpLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Verifying...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Verify & Continue</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
               </button>
             </form>
-          )}
+          ) : method === 'email' ? (
+            /* METHOD A: EMAIL (OTP OR PASSWORD) */
+            <div className="space-y-4">
+              <div className="flex items-center justify-between text-xs bg-slate-900/60 p-1 rounded-lg border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmailSubMode('otp');
+                    setError(null);
+                  }}
+                  className={`flex-1 py-1.5 rounded-md font-semibold transition-all ${
+                    emailSubMode === 'otp'
+                      ? 'bg-slate-800 text-indigo-300'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Email OTP
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmailSubMode('password');
+                    setError(null);
+                  }}
+                  className={`flex-1 py-1.5 rounded-md font-semibold transition-all ${
+                    emailSubMode === 'password'
+                      ? 'bg-slate-800 text-indigo-300'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Password
+                </button>
+              </div>
 
-          {/* METHOD B: MOBILE OTP FORM */}
-          {method === 'mobile' && (
-            <>
-              {otpStep === 'enter_phone' ? (
-                <form onSubmit={handleSendOtp} className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                      Mobile Number
-                    </label>
-                    <div className="flex gap-2">
-                      <select
-                        value={countryCode}
-                        onChange={(e) => setCountryCode(e.target.value)}
-                        className="px-3 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white font-medium"
-                      >
-                        <option value="+91">+91 (IN)</option>
-                        <option value="+1">+1 (US)</option>
-                        <option value="+44">+44 (UK)</option>
-                        <option value="+971">+971 (UAE)</option>
-                      </select>
-                      <input
-                        type="tel"
-                        maxLength={10}
-                        value={phoneNumber}
-                        onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                        placeholder="10-digit mobile number"
-                        className="flex-1 px-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500 tracking-wide"
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
-                  >
-                    <span>Send OTP</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleVerifyOtp} className="space-y-4">
-                  {/* Simulated OTP Notification Banner */}
-                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span className="text-xs text-emerald-200">
-                        SMS sent to <strong className="text-white">{countryCode} {phoneNumber}</strong>
-                      </span>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-mono font-bold text-xs">
-                      OTP: {generatedOtp}
-                    </span>
-                  </div>
-
+              {emailSubMode === 'otp' ? (
+                <form onSubmit={handleSendEmailOtp} className="space-y-4">
                   {authTab === 'signup' && (
                     <div>
                       <label className="block text-xs font-semibold text-slate-300 mb-1.5">
@@ -598,9 +763,9 @@ export default function AuthPage({ onAuthSuccess }) {
                         <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
-                          value={mobileName}
-                          onChange={(e) => setMobileName(e.target.value)}
-                          placeholder="Enter your name"
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          placeholder="e.g. Alakh Pandey"
                           className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
                         />
                       </div>
@@ -608,41 +773,174 @@ export default function AuthPage({ onAuthSuccess }) {
                   )}
 
                   <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-xs font-semibold text-slate-300">
-                        Enter 6-Digit OTP
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOtpStep('enter_phone');
-                          setError(null);
-                        }}
-                        className="text-xs text-indigo-400 hover:text-indigo-300 font-medium"
-                      >
-                        Change Number
-                      </button>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Email Address
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                      />
                     </div>
-                    <input
-                      type="text"
-                      maxLength={6}
-                      value={otpInput}
-                      onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder="••••••"
-                      className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-center font-mono text-lg tracking-[0.5em] text-white placeholder:text-slate-600"
-                    />
                   </div>
 
                   <button
                     type="submit"
-                    className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-semibold text-sm shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2"
+                    disabled={otpLoading}
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 disabled:opacity-60 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
                   >
-                    <span>Verify & Continue</span>
+                    {otpLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Sending OTP...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Send OTP</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleEmailPasswordSubmit} className="space-y-4">
+                  {authTab === 'signup' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                        Full Name
+                      </label>
+                      <div className="relative">
+                        <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          placeholder="e.g. Alakh Pandey"
+                          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Email Address
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Password
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Minimum 6 characters"
+                        className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+                  >
+                    <span>{authTab === 'signup' ? 'Create Account' : 'Sign In'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </form>
               )}
-            </>
+            </div>
+          ) : (
+            /* METHOD B: MOBILE OTP */
+            <form onSubmit={handleSendMobileOtp} className="space-y-4">
+              {authTab === 'signup' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Full Name
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={mobileName}
+                      onChange={(e) => setMobileName(e.target.value)}
+                      placeholder="Enter your full name"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Mobile Number
+                </label>
+                <div className="flex gap-2">
+                  <select
+                    value={countryCode}
+                    onChange={(e) => setCountryCode(e.target.value)}
+                    className="px-3 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white font-medium"
+                  >
+                    <option value="+91">+91 (IN)</option>
+                    <option value="+1">+1 (US)</option>
+                    <option value="+44">+44 (UK)</option>
+                    <option value="+971">+971 (UAE)</option>
+                  </select>
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    value={phoneNumber}
+                    onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="10-digit mobile number"
+                    className="flex-1 px-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm text-white placeholder:text-slate-500 tracking-wide"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={otpLoading}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 disabled:opacity-60 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+              >
+                {otpLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Sending OTP...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Send OTP</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </form>
           )}
         </div>
       </div>
