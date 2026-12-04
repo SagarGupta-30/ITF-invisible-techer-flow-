@@ -83,7 +83,12 @@ export default function AuthPage({ onAuthSuccess }) {
   const [demoToastOtp, setDemoToastOtp] = useState(null);
   const otpInputRefs = useRef([]);
 
-  const [googleLoading, setGoogleLoading] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+
+  // Pre-warm Render backend on mount so login/signup is instant
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/api/health`).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (resendTimer <= 0) return;
@@ -321,6 +326,7 @@ export default function AuthPage({ onAuthSuccess }) {
       return;
     }
 
+    setAuthLoading(true);
     try {
       const endpoint = authTab === 'signup' ? '/api/auth/register' : '/api/auth/login';
       const payload = authTab === 'signup'
@@ -344,6 +350,8 @@ export default function AuthPage({ onAuthSuccess }) {
       onAuthSuccess(data.user, authTab === 'signup');
     } catch (err) {
       setError(err?.message || 'Unable to reach authentication server. Please try again.');
+    } finally {
+      setAuthLoading(false);
     }
   };
 
@@ -742,10 +750,20 @@ export default function AuthPage({ onAuthSuccess }) {
 
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+                  disabled={authLoading}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 disabled:opacity-60 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
                 >
-                  <span>{authTab === 'signup' ? 'Create Account' : 'Log In'}</span>
-                  <ArrowRight className="w-4 h-4" />
+                  {authLoading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{authTab === 'signup' ? 'Creating Account...' : 'Logging In...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{authTab === 'signup' ? 'Create Account' : 'Log In'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
               </form>
             )
